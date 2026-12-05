@@ -1,5 +1,7 @@
 # Wildfire Scaffolding Matrix — Task 25 (draft A: three strands)
 
+**Jump to:** [How the AI should use this matrix](#how-the-ai-should-use-this-matrix) · [Inquiry-practice strand](#inquiry-practice-strand) · [Crosscutting strand](#crosscutting-strand) · [Fire-science strand](#fire-science-strand-includes-spatial-reasoning) · [Student alternative ideas](#companion-student-alternative-ideas) · [Design notes](#design-notes-and-open-questions)
+
 **Scope:** "Earth, Wind, and Wildfire" pages *The lay of the land* (Task 25) and *Slope style*.
 **Model:** Wildfire Explorer, preset `mountainTwoZoneFixedTerrain`: two zones, both mountains (terrain fixed), shrub, mild drought, wind 0 mph from the north. Fire line, helitack, severe drought and burn index are off.
 **Student work on these pages:**
