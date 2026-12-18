@@ -34,11 +34,9 @@ afterEach(() => jest.useRealTimers());
 describe("requestAiTurn", () => {
   it("starts the turn with the text and context and resolves with the reply for its turn", async () => {
     const p = createPort();
-    const onAccepted = jest.fn();
-    const turn = requestAiTurn({ targetId: "help", context: { a: 1 }, onAccepted }, p.port);
+    const turn = requestAiTurn({ targetId: "help", context: { a: 1 } }, p.port);
     expect(p.port.startTurn).toHaveBeenCalledWith({ text: undefined, targetId: "help", context: { a: 1 } });
     await p.accept("t1");
-    expect(onAccepted).toHaveBeenCalledWith("t1");
     p.reply({ turnId: "t0", text: "not mine" });
     p.reply({ turnId: "t1", text: "Try **wind**." });
     await expect(turn.result).resolves.toEqual({ kind: "reply", turnId: "t1", text: "Try **wind**." });
@@ -122,8 +120,7 @@ describe("requestAiTurn", () => {
     expect(p.stops()).toBe(1);
 
     const q = createPort();
-    const onAccepted = jest.fn();
-    const late = requestAiTurn({ targetId: "help", context: {}, onAccepted }, q.port);
+    const late = requestAiTurn({ targetId: "help", context: {} }, q.port);
     await q.accept("t2");
     late.abandon();
     expect(q.listenerCount()).toBe(1);

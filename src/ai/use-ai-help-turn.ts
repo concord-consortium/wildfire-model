@@ -16,7 +16,7 @@ export type AiHelpTurn =
  * on a fallback.
  */
 export const useAiHelpTurn = (
-  open: boolean, buildRequest: () => Omit<IAiTurnRequest, "onAccepted">
+  open: boolean, buildRequest: () => IAiTurnRequest
 ): AiHelpTurn => {
   const [turn, setTurn] = useState<AiHelpTurn>({ phase: "idle" });
   // Read when the turn starts, so a caller can pass a new function each render without restarting the turn.

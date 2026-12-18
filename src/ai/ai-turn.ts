@@ -42,7 +42,6 @@ export interface IAiTurnRequest {
   // The control the turn came from, which the interactive API requires; it need not be a declared guidance target.
   targetId: string;
   context?: JsonObject;
-  onAccepted?: (turnId: string) => void;
 }
 
 export interface IAiTurn {
@@ -115,7 +114,6 @@ export const requestAiTurn = (request: IAiTurnRequest, port: IAiTurnPort = activ
     turnId = started.turnId;
     // Abandoned before the acknowledgment: the listener stays, so the reply is still reported not shown.
     if (settled) return;
-    request.onAccepted?.(turnId);
     limit = setTimeout(
       () => settle({ kind: "fallback", reason: "replyLimit", turnId }, true), defaultReplyLimitMs
     );
