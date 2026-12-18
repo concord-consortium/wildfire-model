@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { Provider } from "mobx-react";
 import { Vector2 } from "three";
 import {
-  flushStateUpdates, getInitInteractiveMessage, inIframe, setInteractiveState, setSupportedFeatures, unlockQuestions
+  flushStateUpdates, getInitInteractiveMessage, inIframe, setAiContextHandler, setInteractiveState, setSupportedFeatures,
+  unlockQuestions
 } from "@concord-consortium/lara-interactive-api";
 import { initInteractiveState, logSimulationEnded, unlockQuestionsIfEarned } from "./interactive-state";
 import { SimulationModel } from "./models/simulation";
@@ -17,6 +18,8 @@ import { BottomBar } from "./components/bottom-bar";
 import { TopBar } from "./components/top-bar/top-bar";
 import { DroughtLevel, TerrainType, Vegetation } from "./types";
 import { getAnalysisEngine } from "./hazbot/wildfire";
+import { hazbotChatMode } from "./hazbot/wildfire/hazbot-mode";
+import { buildWildfireAiContext } from "./ai-context";
 
 jest.mock("@concord-consortium/lara-interactive-api", () => ({
   log: jest.fn(),
@@ -25,8 +28,11 @@ jest.mock("@concord-consortium/lara-interactive-api", () => ({
   setInteractiveState: jest.fn(),
   flushStateUpdates: jest.fn(),
   setSupportedFeatures: jest.fn(),
+  setAiContextHandler: jest.fn(),
   unlockQuestions: jest.fn()
 }));
+jest.mock("./hazbot/wildfire/hazbot-mode", () => ({ hazbotChatMode: jest.fn(() => false) }));
+jest.mock("./ai-context", () => ({ buildWildfireAiContext: jest.fn(() => ({ context: { hazbot: "context" } })) }));
 // Undefined by default, since log.ts hands every event to the engine; rule-set cases use withRuleSetOnce.
 jest.mock("./hazbot/wildfire", () => ({
   ...jest.requireActual("./hazbot/wildfire"),
@@ -501,5 +507,42 @@ describe("question gating", () => {
 
     unlockQuestionsIfEarned(stores.ui);
     expect(mockUnlock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Hazbot chat mode's AI declaration", () => {
+  const run = async (chat: boolean, aiConversation: boolean, ruleSet = true) => {
+    jest.clearAllMocks();
+    (hazbotChatMode as jest.Mock).mockReturnValue(chat);
+    mockInIframe.mockReturnValue(true);
+    mockGetInit.mockResolvedValue({
+      mode: "runtime", hostFeatures: aiConversation ? { aiConversation: { version: "1.0.0" } } : {},
+    });
+    if (ruleSet) withRuleSetOnce();
+    const stores = await createTestStores();
+    await initInteractiveState(stores);
+    return stores;
+  };
+
+  it("sends one message with questionGating and aiConversation, and answers context requests, in chat mode on a host that offers it", async () => {
+    const stores = await run(true, true);
+    expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true, aiConversation: true }]]);
+    expect(setAiContextHandler as jest.Mock).toHaveBeenCalledTimes(1);
+    expect(buildWildfireAiContext).not.toHaveBeenCalled();
+    expect((setAiContextHandler as jest.Mock).mock.calls[0][0]()).toEqual({ hazbot: "context" });
+    expect(buildWildfireAiContext).toHaveBeenCalledWith(stores);
+  });
+
+  it.each([[true, false], [false, true]])(
+    "declares only questionGating when chat mode is %s and the host offers AI is %s", async (chat, ai) => {
+      await run(chat, ai);
+      expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true }]]);
+      expect(setAiContextHandler as jest.Mock).not.toHaveBeenCalled();
+    });
+
+  it("declares nothing without the Hazbot button, even in chat mode on a host that offers AI", async () => {
+    await run(true, true, false);
+    expect(mockSetFeatures).not.toHaveBeenCalled();
+    expect(setAiContextHandler as jest.Mock).not.toHaveBeenCalled();
   });
 });

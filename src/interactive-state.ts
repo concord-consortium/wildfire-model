@@ -1,5 +1,6 @@
 import {
-  flushStateUpdates, getInitInteractiveMessage, inIframe, setInteractiveState, setSupportedFeatures, unlockQuestions
+  flushStateUpdates, getInitInteractiveMessage, inIframe, IRuntimeInitInteractive, ISupportedFeatures,
+  setAiContextHandler, setInteractiveState, setSupportedFeatures, unlockQuestions
 } from "@concord-consortium/lara-interactive-api";
 import type { IStores } from "./models/stores";
 import type { UIModel } from "./models/ui";
@@ -8,6 +9,8 @@ import {
 } from "./models/saved-state";
 import { getAnalysisEngine } from "./hazbot/wildfire";
 import { hazbotAvailable } from "./hazbot/wildfire/hazbot-available";
+import { buildWildfireAiContext } from "./ai-context";
+import { hazbotChatMode } from "./hazbot/wildfire/hazbot-mode";
 import { log } from "./log";
 
 // Sent at once rather than after the API's debounce, so a reload or tab close cannot lose it.
@@ -17,10 +20,16 @@ const sendState = (ui: UIModel, state: ISavedRunState) => {
   flushStateUpdates();
 };
 
-// Without the Hazbot button nothing can unlock, so the host must not be told Wildfire gates.
-const initQuestionGating = (ui: UIModel, interactiveState: unknown) => {
-  if (!hazbotAvailable(getAnalysisEngine(), ui.readOnly)) return;
-  setSupportedFeatures({ questionGating: true });
+// Every feature Wildfire supports, in one message: the host reads each supportedFeatures message whole,
+// so a second message without a flag would withdraw it. Without the Hazbot button nothing can unlock, so
+// the host must not be told Wildfire gates; the tutor is asked for context only in Hazbot's chat mode.
+const runtimeFeatures = (ui: UIModel, initMessage: IRuntimeInitInteractive<unknown>): ISupportedFeatures => {
+  const hazbot = hazbotAvailable(getAnalysisEngine(), ui.readOnly);
+  const aiConversation = hazbot && hazbotChatMode() && !!initMessage.hostFeatures?.aiConversation;
+  return { ...(hazbot ? { questionGating: true } : {}), ...(aiConversation ? { aiConversation: true } : {}) };
+};
+
+const restoreQuestionGating = (ui: UIModel, interactiveState: unknown) => {
   ui.questionGatingDeclared = true;
   if (savedStateUnlocked(interactiveState)) {
     ui.questionsUnlocked = true;
@@ -37,7 +46,12 @@ export const initInteractiveState = async (stores: IStores) => {
   if (!inIframe()) return;
   const initMessage = await getInitInteractiveMessage<unknown>();
   if (initMessage?.mode === "runtime") {
-    initQuestionGating(ui, initMessage.interactiveState);
+    const features = runtimeFeatures(ui, initMessage);
+    if (Object.keys(features).length > 0) setSupportedFeatures(features);
+    if (features.questionGating) restoreQuestionGating(ui, initMessage.interactiveState);
+    if (features.aiConversation) {
+      setAiContextHandler(() => buildWildfireAiContext(stores).context);
+    }
     return;
   }
   if (initMessage?.mode !== "report") return;
