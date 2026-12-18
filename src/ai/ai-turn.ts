@@ -70,7 +70,13 @@ export const requestAiTurn = (request: IAiTurnRequest, port: IAiTurnPort = activ
   let limit: ReturnType<typeof setTimeout> | undefined;
   let resolveResult: (outcome: AiTurnOutcome) => void = () => undefined;
   const result = new Promise<AiTurnOutcome>(resolve => { resolveResult = resolve; });
-  let stopListening: () => void = () => undefined;
+  let listening = true;
+  let unsubscribe: () => void = () => undefined;
+  const stopListening = () => {
+    if (!listening) return;
+    listening = false;
+    unsubscribe();
+  };
   const settle = (outcome: AiTurnOutcome, keepListening = false) => {
     if (settled) return;
     settled = true;
@@ -82,7 +88,7 @@ export const requestAiTurn = (request: IAiTurnRequest, port: IAiTurnPort = activ
     unreported = undefined;
     port.replyStatus(id, shown);
   };
-  stopListening = port.onReply(reply => {
+  unsubscribe = port.onReply(reply => {
     if (!turnId || reply.turnId !== turnId) return;
     stopListening();
     const hasText = reply.text !== undefined && !reply.noReply && !reply.error;

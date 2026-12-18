@@ -36,13 +36,13 @@ describe("buildWildfireAiContext", () => {
     expect(later.run).toEqual({ state: "running", runId: "r1" });
   });
 
-  it("pushes the built context with the current run state", () => {
+  it("pushes the built context with the run it is given, not the tracker's latest", () => {
     const stores = { ui: { hazbotFeedbackLevels: new Map() } } as unknown as IStores;
-    (getAiRunState as jest.Mock).mockReturnValue({ state: "paused", runId: "r2" });
+    (getAiRunState as jest.Mock).mockReturnValue({ state: "idle" });
     (readHazbotView as jest.Mock).mockReturnValue({
       ruleSetId: null, categoryId: null, studentAction: null, feedbackLevel: null, feedbackText: null,
     });
-    pushWildfireAiContext(stores);
+    pushWildfireAiContext(stores, { state: "paused", runId: "r2" });
     expect((setAiContext as jest.Mock).mock.calls).toEqual([[
       { hazbot: { ruleSetId: null, categoryId: null }, [AI_FEEDBACK_ITEMS_KEY]: [] },
       { state: "paused", runId: "r2" },

@@ -6,11 +6,15 @@ jest.mock("@concord-consortium/lara-interactive-api", () => ({}));
 const createPort = () => {
   let listeners: Array<(reply: IAiReplyMessage) => void> = [];
   let resolveStart: (started: { turnId?: string; error?: any }) => void = () => undefined;
+  let stops = 0;
   const port: IAiTurnPort = {
     startTurn: jest.fn(() => new Promise(resolve => { resolveStart = resolve; })),
     onReply: listener => {
       listeners.push(listener);
-      return () => { listeners = listeners.filter(l => l !== listener); };
+      return () => {
+        stops++;
+        listeners = listeners.filter(l => l !== listener);
+      };
     },
     replyStatus: jest.fn(),
   };
@@ -20,6 +24,7 @@ const createPort = () => {
     refuse: async (error: string) => { resolveStart({ error }); await Promise.resolve(); },
     reply: (reply: IAiReplyMessage) => [...listeners].forEach(l => l(reply)),
     listenerCount: () => listeners.length,
+    stops: () => stops,
   };
 };
 
@@ -38,6 +43,7 @@ describe("requestAiTurn", () => {
     p.reply({ turnId: "t1", text: "Try **wind**." });
     await expect(turn.result).resolves.toEqual({ kind: "reply", turnId: "t1", text: "Try **wind**." });
     expect(p.listenerCount()).toBe(0);
+    expect(p.stops()).toBe(1);
     expect(p.port.replyStatus).not.toHaveBeenCalled();
     turn.replyShown();
     turn.replyShown();
@@ -61,6 +67,7 @@ describe("requestAiTurn", () => {
     await p.refuse(error);
     await expect(turn.result).resolves.toEqual({ kind: "fallback", reason: error });
     expect(p.listenerCount()).toBe(0);
+    expect(p.stops()).toBe(1);
   });
 
   it("maps reply errors, no reply and empty text to fallback reasons, reporting only the text as not shown", async () => {
@@ -78,21 +85,29 @@ describe("requestAiTurn", () => {
       await expect(turn.result).resolves.toEqual({ kind: "fallback", reason, turnId: "t1" });
       expect((p.port.replyStatus as jest.Mock).mock.calls).toEqual(statuses);
       expect(p.listenerCount()).toBe(0);
+      expect(p.stops()).toBe(1);
     }
   });
 
-  it("falls back at the reply limit, then reports its late reply as not shown", async () => {
+  it("falls back 75 s after acceptance, then reports its late reply as not shown", async () => {
+    expect(defaultReplyLimitMs).toBe(75000);
     const p = createPort();
     const turn = requestAiTurn({ targetId: "help", context: {} }, p.port);
+    let outcome: unknown;
+    turn.result.then(o => { outcome = o; });
+    jest.advanceTimersByTime(5000);
     await p.accept("t1");
-    jest.advanceTimersByTime(defaultReplyLimitMs - 1);
+    jest.advanceTimersByTime(74999);
     p.reply({ turnId: "t2", text: "other" });
+    await Promise.resolve();
+    expect(outcome).toBeUndefined();
     jest.advanceTimersByTime(1);
     await expect(turn.result).resolves.toEqual({ kind: "fallback", reason: "replyLimit", turnId: "t1" });
     expect(p.listenerCount()).toBe(1);
     p.reply({ turnId: "t1", text: "late" });
     expect((p.port.replyStatus as jest.Mock).mock.calls).toEqual([["t1", false]]);
     expect(p.listenerCount()).toBe(0);
+    expect(p.stops()).toBe(1);
   });
 
   it("abandons before and after acceptance, and nothing settles it again", async () => {
@@ -104,6 +119,7 @@ describe("requestAiTurn", () => {
     p.reply({ turnId: "t1", text: "late" });
     expect((p.port.replyStatus as jest.Mock).mock.calls).toEqual([["t1", false]]);
     expect(p.listenerCount()).toBe(0);
+    expect(p.stops()).toBe(1);
 
     const q = createPort();
     const onAccepted = jest.fn();
@@ -116,6 +132,7 @@ describe("requestAiTurn", () => {
     await expect(late.result).resolves.toEqual({ kind: "abandoned", turnId: "t2" });
     expect((q.port.replyStatus as jest.Mock).mock.calls).toEqual([["t2", false]]);
     expect(q.listenerCount()).toBe(0);
+    expect(q.stops()).toBe(1);
   });
 
   it("stops listening when a turn abandoned before the acknowledgment is refused", async () => {
@@ -125,6 +142,7 @@ describe("requestAiTurn", () => {
     await p.refuse("refused");
     await expect(turn.result).resolves.toEqual({ kind: "abandoned", turnId: undefined });
     expect(p.listenerCount()).toBe(0);
+    expect(p.stops()).toBe(1);
   });
 
   it("falls back as failed when the port's start rejects", async () => {

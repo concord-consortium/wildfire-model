@@ -577,15 +577,20 @@ describe("run state", () => {
     stores.simulation.simulationRunning = true;
   });
 
-  it.each([true, false])("pushes the context on a run change at runtime, not at init, in chat mode %s", async (chat) => {
+  it.each([true, false])("pushes idle at init and each run change at runtime, in chat mode %s", async (chat) => {
     const stores = await init("runtime", chat);
-    expect(pushWildfireAiContext).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect((pushWildfireAiContext as jest.Mock).mock.calls).toEqual([[stores, { state: "idle" }]]);
     startRun(stores);
-    expect((pushWildfireAiContext as jest.Mock).mock.calls).toEqual([[stores]]);
+    await Promise.resolve();
+    expect((pushWildfireAiContext as jest.Mock).mock.calls).toEqual([
+      [stores, { state: "idle" }], [stores, { state: "running", runId: expect.any(String) }],
+    ]);
   });
 
   it("pushes nothing in report mode", async () => {
     startRun(await init("report", false));
+    await Promise.resolve();
     expect(pushWildfireAiContext).not.toHaveBeenCalled();
   });
 });

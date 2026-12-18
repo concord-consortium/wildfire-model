@@ -11,16 +11,17 @@ export const AI_FEEDBACK_ITEMS_KEY = "aiFeedbackItems";
 // a turn's, a getAiContext answer and a run-change push. A part of the context is added here, not sent alone.
 export interface IWildfireAiContext {
   context: JsonObject;
-  // The run tracker's current state; sent only on a run-change push, since the host keeps the latest.
+  // The run's state, sent only on a run-change push, since the host keeps the latest.
   run: IAiRunState;
 }
 
-export const buildWildfireAiContext = (stores: IStores): IWildfireAiContext => {
+// `run` defaults to the tracker's current state; a run-change push passes the run that change reported.
+export const buildWildfireAiContext = (stores: IStores, run: IAiRunState = getAiRunState()): IWildfireAiContext => {
   const hazbot = hazbotAiContextPart(readHazbotView(getAnalysisEngine(), stores.ui.hazbotFeedbackLevels));
-  return { context: { ...hazbot.values, [AI_FEEDBACK_ITEMS_KEY]: hazbot.feedbackItems }, run: getAiRunState() };
+  return { context: { ...hazbot.values, [AI_FEEDBACK_ITEMS_KEY]: hazbot.feedbackItems }, run };
 };
 
-export const pushWildfireAiContext = (stores: IStores) => {
-  const { context, run } = buildWildfireAiContext(stores);
-  setAiContext(context, run);
+export const pushWildfireAiContext = (stores: IStores, run: IAiRunState) => {
+  const built = buildWildfireAiContext(stores, run);
+  setAiContext(built.context, built.run);
 };

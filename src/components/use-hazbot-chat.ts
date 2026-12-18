@@ -1,5 +1,5 @@
 import { RefObject, useEffect, useRef } from "react";
-import { createCoachmarksEngine, EngineHandle } from "@concord-consortium/coachmarks";
+import { createCoachmarksEngine, EngineHandle, EngineStep } from "@concord-consortium/coachmarks";
 import { useStores } from "../use-stores";
 import { log } from "../log";
 import { AiHelpTurn, useAiHelpTurn } from "../ai/use-ai-help-turn";
@@ -32,44 +32,43 @@ export const useHazbotChat = (
   const viewRef = useRef<IHazbotView | null>(null);
   const turn = useAiHelpTurn(open, () => {
     viewRef.current = readHazbotView(getAnalysisEngine(), ui.hazbotFeedbackLevels);
+    log("HazbotChatTurnRequested", shownFor(viewRef.current));
     return { targetId: HAZBOT_TARGET_ID, context: buildWildfireAiContext(stores).context };
   });
   const turnRef = useRef(turn);
   turnRef.current = turn;
   const bubbleRef = useRef<EngineHandle | null>(null);
-  const replyShownRef = useRef(false);
+  // The reply's step and turn once it is handed to the bubble; it counts as shown when the bubble draws that step.
+  const replyStepRef = useRef<{ step: EngineStep; turn: AiHelpTurn & { phase: "reply" } } | null>(null);
 
   const drawTurn = (bubble: EngineHandle, current: AiHelpTurn) => {
     const avatar = avatarRef.current;
     if (!avatar || current.phase === "idle" || current.phase === "fallback") return;
-    if (current.phase === "reply" && replyShownRef.current) return;
-    bubble.highlight({
+    if (current.phase === "reply" && replyStepRef.current) return;
+    const step: EngineStep = {
       element: avatar,
       ringElement: buttonRef.current ?? undefined,
       popover: {
         side: "top", align: "center", description: current.phase === "reply" ? current.text : HAZBOT_CHAT_PENDING,
       },
+    };
+    if (current.phase === "reply") replyStepRef.current = { step, turn: current };
+    bubble.highlight(step);
+  };
+  const replyDrawn = (step: EngineStep) => {
+    const reply = replyStepRef.current;
+    if (!reply || reply.step !== step) return;
+    reply.turn.shown();
+    log("HazbotChatReplyShown", {
+      ...shownFor(viewRef.current), turnId: reply.turn.turnId, waitMs: Date.now() - reply.turn.startedAt,
     });
-    if (current.phase === "reply") {
-      replyShownRef.current = true;
-      current.shown();
-      log("HazbotChatReplyShown", {
-        ...shownFor(viewRef.current), turnId: current.turnId, waitMs: Date.now() - current.startedAt,
-      });
-    }
   };
   const drawTurnRef = useRef(drawTurn);
   drawTurnRef.current = drawTurn;
+  const replyDrawnRef = useRef(replyDrawn);
+  replyDrawnRef.current = replyDrawn;
 
-  const requestLoggedRef = useRef<number | null>(null);
   useEffect(() => {
-    if (turn.phase === "idle") return;
-    // A turn that fails within microtasks (outside an iframe, a host without the AI API) is batched with its
-    // pending state into one render, so the request is logged on whichever phase is seen first.
-    if (requestLoggedRef.current !== turn.startedAt) {
-      requestLoggedRef.current = turn.startedAt;
-      log("HazbotChatTurnRequested", shownFor(viewRef.current));
-    }
     if (turn.phase === "reply" && bubbleRef.current) {
       drawTurnRef.current(bubbleRef.current, turn);
     } else if (turn.phase === "fallback") {
@@ -82,7 +81,7 @@ export const useHazbotChat = (
     const avatar = avatarRef.current;
     if (!open || !avatar) return;
     let cleanup = false;
-    replyShownRef.current = false;
+    replyStepRef.current = null;
     const stopWaiting = onAvatarGrown(avatar, () => {
       if (cleanup) return;
       const bubble = createCoachmarksEngine({
@@ -92,6 +91,7 @@ export const useHazbotChat = (
         showAvatar: false,
         popoverOffset: HAZBOT_BUBBLE_POPOVER_OFFSET,
         arrow: HAZBOT_ARROW,
+        onHighlightStarted: (_el, step) => replyDrawnRef.current(step),
         onCancelRequested: () => bubble.destroy(),
         onDestroyed: () => { if (!cleanup) ui.showHazbotFeedback = false; },
       });

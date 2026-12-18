@@ -47,7 +47,7 @@ export const initInteractiveState = async (stores: IStores) => {
   if (!inIframe()) return;
   const initMessage = await getInitInteractiveMessage<unknown>();
   if (initMessage?.mode === "runtime") {
-    startRunTracker(stores.simulation, () => pushWildfireAiContext(stores));
+    startRunTracker(stores.simulation, run => pushWildfireAiContext(stores, run));
     const features = runtimeFeatures(ui, initMessage);
     if (Object.keys(features).length > 0) setSupportedFeatures(features);
     if (features.questionGating) restoreQuestionGating(ui, initMessage.interactiveState);

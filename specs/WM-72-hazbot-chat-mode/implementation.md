@@ -678,9 +678,8 @@ and beside `resetHazbotFeedback`:
 The `resetHazbotFeedback` comment's second sentence becomes: "Lowering showHazbotFeedback is load-bearing, not tidiness: it closes whichever bubble is open, and the rules bubble's effect cleanup cancels an open deferred by the avatar's scale-up." The rest stays.
 
 ```ts
-// src/components/use-hazbot-chat.ts
 import { RefObject, useEffect, useRef } from "react";
-import { createCoachmarksEngine, EngineHandle } from "@concord-consortium/coachmarks";
+import { createCoachmarksEngine, EngineHandle, EngineStep } from "@concord-consortium/coachmarks";
 import { useStores } from "../use-stores";
 import { log } from "../log";
 import { AiHelpTurn, useAiHelpTurn } from "../ai/use-ai-help-turn";
@@ -691,7 +690,7 @@ import { HAZBOT_ARROW, HAZBOT_BUBBLE_POPOVER_OFFSET } from "../hazbot/wildfire/c
 import { onAvatarGrown } from "./hazbot-avatar";
 
 export const HAZBOT_CHAT_PENDING = "Thinking…";
-// The id Hazbot's turns name as their origin. It is not one of Wildfire's declared guidance targets.
+// The id Hazbot's turns name as their origin; it need not be a guidance target.
 export const HAZBOT_TARGET_ID = "hazbot-help-button";
 
 // What every chat event repeats: the rule set, and the category and level the rules would have shown when the
@@ -713,44 +712,43 @@ export const useHazbotChat = (
   const viewRef = useRef<IHazbotView | null>(null);
   const turn = useAiHelpTurn(open, () => {
     viewRef.current = readHazbotView(getAnalysisEngine(), ui.hazbotFeedbackLevels);
+    log("HazbotChatTurnRequested", shownFor(viewRef.current));
     return { targetId: HAZBOT_TARGET_ID, context: buildWildfireAiContext(stores).context };
   });
   const turnRef = useRef(turn);
   turnRef.current = turn;
   const bubbleRef = useRef<EngineHandle | null>(null);
-  const replyShownRef = useRef(false);
+  // The reply's step and turn once it is handed to the bubble; it counts as shown when the bubble draws that step.
+  const replyStepRef = useRef<{ step: EngineStep; turn: AiHelpTurn & { phase: "reply" } } | null>(null);
 
   const drawTurn = (bubble: EngineHandle, current: AiHelpTurn) => {
     const avatar = avatarRef.current;
     if (!avatar || current.phase === "idle" || current.phase === "fallback") return;
-    if (current.phase === "reply" && replyShownRef.current) return;
-    bubble.highlight({
+    if (current.phase === "reply" && replyStepRef.current) return;
+    const step: EngineStep = {
       element: avatar,
       ringElement: buttonRef.current ?? undefined,
       popover: {
         side: "top", align: "center", description: current.phase === "reply" ? current.text : HAZBOT_CHAT_PENDING,
       },
+    };
+    if (current.phase === "reply") replyStepRef.current = { step, turn: current };
+    bubble.highlight(step);
+  };
+  const replyDrawn = (step: EngineStep) => {
+    const reply = replyStepRef.current;
+    if (!reply || reply.step !== step) return;
+    reply.turn.shown();
+    log("HazbotChatReplyShown", {
+      ...shownFor(viewRef.current), turnId: reply.turn.turnId, waitMs: Date.now() - reply.turn.startedAt,
     });
-    if (current.phase === "reply") {
-      replyShownRef.current = true;
-      current.shown();
-      log("HazbotChatReplyShown", {
-        ...shownFor(viewRef.current), turnId: current.turnId, waitMs: Date.now() - current.startedAt,
-      });
-    }
   };
   const drawTurnRef = useRef(drawTurn);
   drawTurnRef.current = drawTurn;
+  const replyDrawnRef = useRef(replyDrawn);
+  replyDrawnRef.current = replyDrawn;
 
-  const requestLoggedRef = useRef<number | null>(null);
   useEffect(() => {
-    if (turn.phase === "idle") return;
-    // A turn that fails within microtasks (outside an iframe, a host without the AI API) is batched with its
-    // pending state into one render, so the request is logged on whichever phase is seen first.
-    if (requestLoggedRef.current !== turn.startedAt) {
-      requestLoggedRef.current = turn.startedAt;
-      log("HazbotChatTurnRequested", shownFor(viewRef.current));
-    }
     if (turn.phase === "reply" && bubbleRef.current) {
       drawTurnRef.current(bubbleRef.current, turn);
     } else if (turn.phase === "fallback") {
@@ -763,7 +761,7 @@ export const useHazbotChat = (
     const avatar = avatarRef.current;
     if (!open || !avatar) return;
     let cleanup = false;
-    replyShownRef.current = false;
+    replyStepRef.current = null;
     const stopWaiting = onAvatarGrown(avatar, () => {
       if (cleanup) return;
       const bubble = createCoachmarksEngine({
@@ -773,6 +771,7 @@ export const useHazbotChat = (
         showAvatar: false,
         popoverOffset: HAZBOT_BUBBLE_POPOVER_OFFSET,
         arrow: HAZBOT_ARROW,
+        onHighlightStarted: (_el, step) => replyDrawnRef.current(step),
         onCancelRequested: () => bubble.destroy(),
         onDestroyed: () => { if (!cleanup) ui.showHazbotFeedback = false; },
       });
@@ -790,7 +789,7 @@ export const useHazbotChat = (
 };
 ```
 
-The turn comes from `useAiHelpTurn`; this hook adds only Hazbot's parts: the context, the three events, the fallback's switch to rules, and the bubble. Two effects share the bubble through refs: one follows the turn (logs the request, draws a reply once the bubble exists, logs and switches on a fallback), the other opens the bubble when the robot has grown and draws whatever the turn holds by then, so a reply that beats the robot is drawn directly. `replyShownRef` keeps `HazbotChatReplyShown` to one per open. Both effects list every value they read from the component's scope, so neither needs an `exhaustive-deps` disable; eslint passed on them in the throwaway. Reading `ui.hazbotFeedbackLevels` in the builder is a read at open time, as the rules effect does.
+The turn comes from `useAiHelpTurn`; this hook adds only Hazbot's parts: the context, the three events, the fallback's switch to rules, and the bubble. The request builder logs `HazbotChatTurnRequested`, once per turn start. Two effects share the bubble through refs: one follows the turn (draws a reply once the bubble exists, logs and switches on a fallback), the other opens the bubble when the robot has grown and draws whatever the turn holds by then, so a reply that beats the robot is drawn directly. `replyStepRef` holds the reply's step, handed to the bubble once per open; coach marks' `onHighlightStarted` for that step reports it shown and logs `HazbotChatReplyShown`, so a reply the bubble never draws is reported not shown when the turn is abandoned. Both effects list every value they read from the component's scope, so neither needs an `exhaustive-deps` disable; eslint passed on them in the throwaway. Reading `ui.hazbotFeedbackLevels` in the builder is a read at open time, as the rules effect does.
 
 `src/components/hazbot-button.tsx` (shape against the previous step):
 
@@ -1199,10 +1198,10 @@ The first case catches a handler that builds its context from the engine read at
 **Summary**: R21, against LARA-235's spec (`setAiContext(context, run?)`, R35, and its `run` shape, `idle` without a `runId`). Reply status (R20) is in the turn helper and the chat hook.
 
 **Files affected**:
-- `src/run-state.ts` (new; Wildfire's, so outside the tutor-agnostic `src/ai/`): the run tracker, Wildfire's single source of run state. `startRunTracker(simulation, changed)` runs a MobX reaction over the run's phase, read from `simulationStarted`, `simulationRunning` and `simulationEnded`, and keeps the current `run`, read through `getAiRunState()`: `{state: "idle"}` with no `runId` (LARA-235's spec) at start; a new `runId` minted when a run starts from idle or after an end, kept through its pauses, resumes and end. A burn-out reports `ended` with `"completed"`; a run taken down before it ends (Restart and Clear All, `bottom-bar.tsx:342`, `:354`, both clear `simulationStarted`) reports `ended` with `endReason: "reset"` and then `{state: "idle"}`; a Restart after a burn-out reports only `idle`, since that run already ended. `changed` is called after each change; a run already going when the tracker starts is reported at once. The tracker takes a callback rather than importing the builder, so `run-state.ts` and `ai-context.ts` do not import each other (`import/no-cycle`)
-- `src/ai-context.ts`: `buildWildfireAiContext` returns `run`, always present, the tracker's current state, which WM-74 reads rather than keeping its own; `pushWildfireAiContext(stores)` sends the builder's `context` and `run` through `setAiContext(context, run)`
-- `src/interactive-state.ts`: at runtime init, in both Hazbot modes (pushes need no declaration), `startRunTracker(stores.simulation, () => pushWildfireAiContext(stores))`; `getAiContext` answers stay plain context (the host keeps the latest `run`)
-- tests beside each: `run-state.test.ts` over a fake observable simulation (one `runId` through pause, resume and burn-out; reset then idle when taken down running or paused, and a new `runId` after; nothing before a run or after stopping; a run already going reported at start), `ai-context.test.ts` (the run read at each build; the push's arguments), `interactive-state.test.tsx` (a run change pushes at runtime in both modes, and nothing in report mode)
+- `src/run-state.ts` (new; Wildfire's, so outside the tutor-agnostic `src/ai/`): the run tracker, Wildfire's single source of run state. `startRunTracker(simulation, changed)` runs a MobX reaction over the run's phase, read from `simulationStarted`, `simulationRunning` and `simulationEnded`, and keeps the current `run`, read through `getAiRunState()`: `{state: "idle"}` with no `runId` (LARA-235's spec) at start; a new `runId` minted when a run starts from idle or after an end, kept through its pauses, resumes and end. A burn-out reports `ended` with `"completed"`; a run taken down before it ends (Restart and Clear All, `bottom-bar.tsx:342`, `:354`, both clear `simulationStarted`) reports `ended` with `endReason: "reset"` and then `{state: "idle"}`; a Restart after a burn-out reports only `idle`, since that run already ended. `changed` is called with the current `run` at start (so the host gets `idle` before the first run, R21) and with each change, each call in a microtask carrying the `run` it reports, so a push is built after the code that changed the run has logged its event (`SimulationStopped` after `stop()`, `bottom-bar.tsx:283`; `SimulationEnded` from `app.tsx`'s burn-out reaction) and the Hazbot part reflects it. The tracker takes a callback rather than importing the builder, so `run-state.ts` and `ai-context.ts` do not import each other (`import/no-cycle`)
+- `src/ai-context.ts`: `buildWildfireAiContext` returns `run`, always present, the tracker's current state, which WM-74 reads rather than keeping its own; `buildWildfireAiContext(stores, run?)` takes the run to carry, defaulting to the tracker's current state, and `pushWildfireAiContext(stores, run)` sends the builder's `context` and `run`, built with the run the tracker reported, through `setAiContext(context, run)`
+- `src/interactive-state.ts`: at runtime init, in both Hazbot modes (pushes need no declaration), `startRunTracker(stores.simulation, run => pushWildfireAiContext(stores, run))`; `getAiContext` answers stay plain context (the host keeps the latest `run`)
+- tests beside each: `run-state.test.ts` over a fake observable simulation (one `runId` through pause, resume and burn-out; reset then idle when taken down running or paused, and a new `runId` after; `idle` at start and nothing more before a run; each report after the code that made the change; nothing after stopping; a run already going reported at start), `ai-context.test.ts` (the run read at each build; the push sends the run it is given), `interactive-state.test.tsx` (`idle` at init and each run change pushed at runtime in both modes, and nothing in report mode)
 
 **Estimated diff size**: ~200 lines (about 70 code, 130 tests)
 
@@ -1341,7 +1340,7 @@ Roles: senior engineer (React scheduling), education researcher (logs), product 
 ### Senior Engineer / Education Researcher
 
 #### RESOLVED: `HazbotChatTurnRequested` was lost when a turn fails at once
-The hook logged the request only on a render whose phase was `pending`. `startAiTurn` resolves `unavailable` within microtasks outside an iframe and on a host without `hostFeatures.aiConversation` (LARA-235's `startAiTurn`), and React 18 batches the effect's `setTurn(pending)` (default priority) with the microtask's `setTurn(fallback)` into one render. Checked with a throwaway in browser-like scheduling (`IS_REACT_ACT_ENVIRONMENT` off, a native click): the hook's states went `idle`, `fallback`, and the full button logged `HazbotChatFallback` and `HazbotFeedbackShown` with no `HazbotChatTurnRequested`; a host round trip (a later task) did render `pending`. The jest suite missed it because `act()` renders the pending state first. Fixed in place: the turn effect logs the request once per turn (keyed on `startedAt`) on whichever phase it sees first, and a tenth test runs outside `act()` and fails without the fix.
+The hook logged the request only on a render whose phase was `pending`. `startAiTurn` resolves `unavailable` within microtasks outside an iframe and on a host without `hostFeatures.aiConversation` (LARA-235's `startAiTurn`), and React 18 batches the effect's `setTurn(pending)` (default priority) with the microtask's `setTurn(fallback)` into one render. Checked with a throwaway in browser-like scheduling (`IS_REACT_ACT_ENVIRONMENT` off, a native click): the hook's states went `idle`, `fallback`, and the full button logged `HazbotChatFallback` and `HazbotFeedbackShown` with no `HazbotChatTurnRequested`; a host round trip (a later task) did render `pending`. The jest suite missed it because `act()` renders the pending state first. Fixed: the request is logged where the turn starts, in the request builder `useAiHelpTurn` calls once per open, with the same Hazbot read as the turn's context, and a test runs outside `act()` and fails without the fix. A reply counts as shown when coach marks reports drawing its step (`onHighlightStarted`), not when `highlight()` is called, since coach marks can defer a step a frame and cancel it.
 
 ### Product Manager
 

@@ -38,6 +38,7 @@ const logged = (name: string) => logSpy.mock.calls.filter(c => c[0] === name).ma
 beforeEach(() => {
   jest.useFakeTimers();
   Object.values(cm).forEach(f => f.mockReset());
+  cm.highlight.mockImplementation((step: unknown) => cmOpts?.onHighlightStarted?.(undefined, step, { state: { activeIndex: 0 } }));
   (createCoachmarksEngine as jest.Mock).mockReset().mockImplementation((o: any) => { cmOpts = o; return cm; });
   (getAnalysisEngine as jest.Mock).mockReturnValue(engine);
   (computeCategorySelectionForEngine as jest.Mock).mockReturnValue({ best: 1, current: null, used: 1 });
@@ -127,6 +128,39 @@ it("closing abandons the turn: a later reply draws nothing and nothing falls bac
   expect(logged("HazbotChatFallback")).toEqual([]);
 });
 
+it("reports a reply the bubble never drew as not shown when Hazbot closes", async () => {
+  setup();
+  click();
+  act(() => { jest.advanceTimersByTime(400); });
+  resolveStart({ turnId: "t1" });
+  await flush();
+  cm.highlight.mockImplementationOnce(() => undefined);
+  act(() => { replyListeners.forEach(l => l({ turnId: "t1", text: "queued" })); });
+  await flush();
+  expect(cm.highlight).toHaveBeenCalledTimes(2);
+  act(() => { cmOpts.onCancelRequested(); cmOpts.onDestroyed(); });
+  expect((port.replyStatus as jest.Mock).mock.calls).toEqual([["t1", false]]);
+  expect(logged("HazbotChatReplyShown")).toEqual([]);
+});
+
+it("reports the reply shown only when its own step is drawn, not a late pending step", async () => {
+  setup();
+  click();
+  cm.highlight.mockImplementationOnce(() => undefined);
+  act(() => { jest.advanceTimersByTime(400); });
+  const pendingStep = cm.highlight.mock.calls[0][0];
+  resolveStart({ turnId: "t1" });
+  await flush();
+  cm.highlight.mockImplementationOnce(() => undefined);
+  act(() => { replyListeners.forEach(l => l({ turnId: "t1", text: "Try it." })); });
+  await flush();
+  act(() => { cmOpts.onHighlightStarted(undefined, pendingStep, { state: { activeIndex: 0 } }); });
+  expect(port.replyStatus).not.toHaveBeenCalled();
+  act(() => { cmOpts.onHighlightStarted(undefined, cm.highlight.mock.calls[1][0], { state: { activeIndex: 0 } }); });
+  expect((port.replyStatus as jest.Mock).mock.calls).toEqual([["t1", true]]);
+  expect(logged("HazbotChatReplyShown")).toHaveLength(1);
+});
+
 it("a run start hides a drawn chat bubble", () => {
   const stores = setup();
   click();
@@ -189,8 +223,6 @@ it("a click after a fallback was closed asks the tutor again", async () => {
   act(() => { jest.advanceTimersByTime(400); });
   act(() => { cmOpts.onCancelRequested(); cmOpts.onDestroyed(); });
   expect(stores.ui.showHazbotFeedback).toBe(false);
-  // A new open needs a new startedAt, which keys the request log; fake timers freeze Date.now().
-  act(() => { jest.advanceTimersByTime(1); });
   click();
   expect(stores.ui.hazbotBubble).toBe("chat");
   expect(port.startTurn).toHaveBeenCalledTimes(2);
