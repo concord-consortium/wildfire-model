@@ -1,9 +1,13 @@
-import { AI_FEEDBACK_ITEMS_KEY, buildWildfireAiContext } from "./ai-context";
+import { setAiContext } from "@concord-consortium/lara-interactive-api";
+import { AI_FEEDBACK_ITEMS_KEY, buildWildfireAiContext, pushWildfireAiContext } from "./ai-context";
 import { getAnalysisEngine } from "./hazbot/wildfire";
 import { readHazbotView } from "./hazbot/wildfire/hazbot-ai-context";
 import { IStores } from "./models/stores";
+import { getAiRunState } from "./run-state";
 
+jest.mock("@concord-consortium/lara-interactive-api", () => ({ setAiContext: jest.fn() }));
 jest.mock("./hazbot/wildfire", () => ({ getAnalysisEngine: jest.fn() }));
+jest.mock("./run-state", () => ({ getAiRunState: jest.fn() }));
 jest.mock("./hazbot/wildfire/hazbot-ai-context", () => ({
   ...jest.requireActual("./hazbot/wildfire/hazbot-ai-context"),
   readHazbotView: jest.fn(),
@@ -16,16 +20,32 @@ describe("buildWildfireAiContext", () => {
     const first = { id: "first" };
     const second = { id: "second" };
     (getAnalysisEngine as jest.Mock).mockReturnValueOnce(first).mockReturnValueOnce(second);
+    (getAiRunState as jest.Mock).mockReturnValueOnce({ state: "idle" }).mockReturnValueOnce({ state: "running", runId: "r1" });
     (readHazbotView as jest.Mock).mockReturnValue({
       ruleSetId: "23", categoryId: 2, studentAction: "Did not run", feedbackLevel: 2, feedbackText: "Run it!",
     });
 
     const built = buildWildfireAiContext(stores);
-    buildWildfireAiContext(stores);
+    const later = buildWildfireAiContext(stores);
 
     expect((readHazbotView as jest.Mock).mock.calls).toEqual([[first, levels], [second, levels]]);
     expect(built).toEqual({
       context: { hazbot: { ruleSetId: "23", categoryId: 2 }, [AI_FEEDBACK_ITEMS_KEY]: ["Did not run", "Run it!"] },
+      run: { state: "idle" },
     });
+    expect(later.run).toEqual({ state: "running", runId: "r1" });
+  });
+
+  it("pushes the built context with the current run state", () => {
+    const stores = { ui: { hazbotFeedbackLevels: new Map() } } as unknown as IStores;
+    (getAiRunState as jest.Mock).mockReturnValue({ state: "paused", runId: "r2" });
+    (readHazbotView as jest.Mock).mockReturnValue({
+      ruleSetId: null, categoryId: null, studentAction: null, feedbackLevel: null, feedbackText: null,
+    });
+    pushWildfireAiContext(stores);
+    expect((setAiContext as jest.Mock).mock.calls).toEqual([[
+      { hazbot: { ruleSetId: null, categoryId: null }, [AI_FEEDBACK_ITEMS_KEY]: [] },
+      { state: "paused", runId: "r2" },
+    ]]);
   });
 });

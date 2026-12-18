@@ -9,7 +9,8 @@ import {
 } from "./models/saved-state";
 import { getAnalysisEngine } from "./hazbot/wildfire";
 import { hazbotAvailable } from "./hazbot/wildfire/hazbot-available";
-import { buildWildfireAiContext } from "./ai-context";
+import { buildWildfireAiContext, pushWildfireAiContext } from "./ai-context";
+import { startRunTracker } from "./run-state";
 import { hazbotChatMode } from "./hazbot/wildfire/hazbot-mode";
 import { log } from "./log";
 
@@ -46,6 +47,7 @@ export const initInteractiveState = async (stores: IStores) => {
   if (!inIframe()) return;
   const initMessage = await getInitInteractiveMessage<unknown>();
   if (initMessage?.mode === "runtime") {
+    startRunTracker(stores.simulation, () => pushWildfireAiContext(stores));
     const features = runtimeFeatures(ui, initMessage);
     if (Object.keys(features).length > 0) setSupportedFeatures(features);
     if (features.questionGating) restoreQuestionGating(ui, initMessage.interactiveState);

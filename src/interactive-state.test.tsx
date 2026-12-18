@@ -2,6 +2,7 @@ import React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "mobx-react";
+import { runInAction } from "mobx";
 import { Vector2 } from "three";
 import {
   flushStateUpdates, getInitInteractiveMessage, inIframe, setAiContextHandler, setInteractiveState, setSupportedFeatures,
@@ -19,7 +20,7 @@ import { TopBar } from "./components/top-bar/top-bar";
 import { DroughtLevel, TerrainType, Vegetation } from "./types";
 import { getAnalysisEngine } from "./hazbot/wildfire";
 import { hazbotChatMode } from "./hazbot/wildfire/hazbot-mode";
-import { buildWildfireAiContext } from "./ai-context";
+import { buildWildfireAiContext, pushWildfireAiContext } from "./ai-context";
 
 jest.mock("@concord-consortium/lara-interactive-api", () => ({
   log: jest.fn(),
@@ -32,7 +33,10 @@ jest.mock("@concord-consortium/lara-interactive-api", () => ({
   unlockQuestions: jest.fn()
 }));
 jest.mock("./hazbot/wildfire/hazbot-mode", () => ({ hazbotChatMode: jest.fn(() => false) }));
-jest.mock("./ai-context", () => ({ buildWildfireAiContext: jest.fn(() => ({ context: { hazbot: "context" } })) }));
+jest.mock("./ai-context", () => ({
+  buildWildfireAiContext: jest.fn(() => ({ context: { hazbot: "context" }, run: { state: "idle" } })),
+  pushWildfireAiContext: jest.fn(),
+}));
 // Undefined by default, since log.ts hands every event to the engine; rule-set cases use withRuleSetOnce.
 jest.mock("./hazbot/wildfire", () => ({
   ...jest.requireActual("./hazbot/wildfire"),
@@ -544,5 +548,33 @@ describe("Hazbot chat mode's AI declaration", () => {
     await run(true, true, false);
     expect(mockSetFeatures).not.toHaveBeenCalled();
     expect(setAiContextHandler as jest.Mock).not.toHaveBeenCalled();
+  });
+});
+
+describe("run state", () => {
+  const init = async (mode: "runtime" | "report", chat: boolean) => {
+    jest.clearAllMocks();
+    (hazbotChatMode as jest.Mock).mockReturnValue(chat);
+    mockInIframe.mockReturnValue(true);
+    mockGetInit.mockResolvedValue({ mode });
+    const stores = await createTestStores();
+    await initInteractiveState(stores);
+    return stores;
+  };
+  const startRun = (stores: IStores) => runInAction(() => {
+    stores.simulation.simulationStarted = true;
+    stores.simulation.simulationRunning = true;
+  });
+
+  it.each([true, false])("pushes the context on a run change at runtime, not at init, in chat mode %s", async (chat) => {
+    const stores = await init("runtime", chat);
+    expect(pushWildfireAiContext).not.toHaveBeenCalled();
+    startRun(stores);
+    expect((pushWildfireAiContext as jest.Mock).mock.calls).toEqual([[stores]]);
+  });
+
+  it("pushes nothing in report mode", async () => {
+    startRun(await init("report", false));
+    expect(pushWildfireAiContext).not.toHaveBeenCalled();
   });
 });
