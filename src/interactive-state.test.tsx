@@ -544,6 +544,17 @@ describe("Hazbot chat mode's AI declaration", () => {
       expect(setAiContextHandler as jest.Mock).not.toHaveBeenCalled();
     });
 
+  it("declares only questionGating in chat mode on a host that sends no hostFeatures", async () => {
+    jest.clearAllMocks();
+    (hazbotChatMode as jest.Mock).mockReturnValue(true);
+    mockInIframe.mockReturnValue(true);
+    mockGetInit.mockResolvedValue({ mode: "runtime" });
+    withRuleSetOnce();
+    await initInteractiveState(await createTestStores());
+    expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true }]]);
+    expect(setAiContextHandler as jest.Mock).not.toHaveBeenCalled();
+  });
+
   it("declares nothing without the Hazbot button, even in chat mode on a host that offers AI", async () => {
     await run(true, true, false);
     expect(mockSetFeatures).not.toHaveBeenCalled();

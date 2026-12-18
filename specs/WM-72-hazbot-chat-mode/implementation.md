@@ -1222,7 +1222,7 @@ The first case catches a handler that builds its context from the engine read at
 
 | Event | Data | When |
 |---|---|---|
-| `HazbotChatTurnRequested` | `{ ruleSetId: string \| null, categoryId: number \| null, feedbackLevel: number \| null }` | Hazbot was pressed in chat mode (`?hazbotMode=chat`) and asked the Activity Player's tutor. `categoryId` and `feedbackLevel` are what the rules would have shown, sent to the tutor as context; the ladder is not advanced. Deliberate engine no-op. |
+| `HazbotChatTurnRequested` | `{ ruleSetId: string \| null, categoryId: number \| null, feedbackLevel: number \| null }` | Hazbot was pressed in chat mode (`?hazbotMode=chat`) and asked the Activity Player's tutor. `categoryId` and `feedbackLevel` are what the rules would have shown; the rule set and category (not the level) are sent to the tutor as context, and the ladder is not advanced. Deliberate engine no-op. |
 | `HazbotChatReplyShown` | `{ ruleSetId, categoryId, feedbackLevel, turnId: string, waitMs: number }` | The tutor's reply was drawn in Hazbot's bubble. `turnId` joins the turn in the Activity Player's conversation; `waitMs` is from the press. Deliberate engine no-op. |
 | `HazbotChatFallback` | `{ ruleSetId, categoryId, feedbackLevel, reason: "unavailable" \| "refused" \| "failed" \| "replyFailed" \| "replyTimeout" \| "noReply" \| "replyLimit", turnId: string \| null }` | The tutor did not answer, so Hazbot showed its rules feedback, whose `HazbotFeedbackShown` follows. `unavailable` covers no conversation offered, outside the Activity Player and no acknowledgment within 10 s; `replyTimeout` is the host's reply timeout, `replyLimit` Hazbot's own 75 s. `turnId` is set when the turn had been accepted. Deliberate engine no-op. |
 

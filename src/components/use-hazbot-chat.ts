@@ -10,7 +10,7 @@ import { HAZBOT_ARROW, HAZBOT_BUBBLE_POPOVER_OFFSET } from "../hazbot/wildfire/c
 import { onAvatarGrown } from "./hazbot-avatar";
 
 export const HAZBOT_CHAT_PENDING = "Thinking…";
-// The id Hazbot's turns name as their origin. It is not one of Wildfire's declared guidance targets.
+// The id Hazbot's turns name as their origin; it need not be a guidance target.
 export const HAZBOT_TARGET_ID = "hazbot-help-button";
 
 // What every chat event repeats: the rule set, and the category and level the rules would have shown when the

@@ -89,7 +89,7 @@ export const HazbotButton = observer(function HazbotButton() {
     ui.hazbotPulseArmed && simulation.simulationStarted && !runInProgress &&
     !ui.showHazbotFeedback;
 
-  // Coach-mark feedback panel — a two-engine lifecycle (WM-17). When the bubble opens
+  // Coach-mark feedback panel, a two-engine lifecycle. When the bubble opens
   // showing the rules:
   //  1. INTRO: open the matched category's `feedback` popover anchored to the robot
   //     face (avatarRef), with the robot-avatar badge SUPPRESSED (showAvatar:false) —

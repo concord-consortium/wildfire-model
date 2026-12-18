@@ -189,6 +189,7 @@ it("a click after a fallback was closed asks the tutor again", async () => {
   act(() => { jest.advanceTimersByTime(400); });
   act(() => { cmOpts.onCancelRequested(); cmOpts.onDestroyed(); });
   expect(stores.ui.showHazbotFeedback).toBe(false);
+  // A new open needs a new startedAt, which keys the request log; fake timers freeze Date.now().
   act(() => { jest.advanceTimersByTime(1); });
   click();
   expect(stores.ui.hazbotBubble).toBe("chat");

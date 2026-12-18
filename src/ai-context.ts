@@ -20,7 +20,6 @@ export const buildWildfireAiContext = (stores: IStores): IWildfireAiContext => {
   return { context: { ...hazbot.values, [AI_FEEDBACK_ITEMS_KEY]: hazbot.feedbackItems }, run: getAiRunState() };
 };
 
-// Pushes the whole context with the current run state.
 export const pushWildfireAiContext = (stores: IStores) => {
   const { context, run } = buildWildfireAiContext(stores);
   setAiContext(context, run);
