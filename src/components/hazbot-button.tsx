@@ -11,7 +11,9 @@ import { TourContext } from "../hazbot/wildfire/tour-map";
 import { dropSatisfiedLeadingSteps } from "../hazbot/wildfire/satisfied-steps";
 import { parseFeedback, readCategories } from "../hazbot/wildfire/hazbot-feedback";
 import { HAZBOT_ARROW, HAZBOT_BUBBLE_POPOVER_OFFSET } from "../hazbot/wildfire/coach-mark-style";
+import { hazbotChatMode } from "../hazbot/wildfire/hazbot-mode";
 import { onAvatarGrown } from "./hazbot-avatar";
+import { useHazbotChat } from "./use-hazbot-chat";
 import { createCoachmarksEngine, EngineHandle, EngineStep } from "@concord-consortium/coachmarks";
 import { SimulationModel } from "../models/simulation";
 import HazbotBack from "../assets/bottom-bar/hazbot-back.svg";
@@ -34,10 +36,11 @@ function countSparkZones(simulation: SimulationModel): number {
 }
 
 // The Hazbot Analysis button (bottom bar), a MobX `observer` child of BottomBar.
-// Clicking it opens the coach-mark feedback panel (the effect below) and logs the
-// matched category. It reads the engine directly (getAnalysisEngine() +
-// computeCategorySelectionForEngine()) rather than the reactive useAnalysisEngine()
-// hook, since the category is only needed at click/open time, not live while open.
+// Clicking it opens Hazbot's bubble: the rules feedback (the effect below) or, in chat
+// mode, the tutor's reply (`useHazbotChat`), and logs the matched category. It reads
+// the engine directly (getAnalysisEngine() + computeCategorySelectionForEngine())
+// rather than the reactive useAnalysisEngine() hook, since the category is only
+// needed at click/open time, not live while open.
 export const HazbotButton = observer(function HazbotButton() {
   const { ui, simulation } = useStores();
 
@@ -79,15 +82,15 @@ export const HazbotButton = observer(function HazbotButton() {
   // Ready/pulse predicate. The simulationStarted term keeps the pulse off in the
   // pre-run / terrain-setup state and auto-hides a stale arm after Restart/Clear All
   // (both clear simulationStarted without routing through start()). The
-  // !showHazbotFeedback term suppresses the pulse while the coach mark is open
-  // (intro or tour) — a run ending mid-coach-mark re-arms the pulse, which would
+  // !showHazbotFeedback term suppresses the pulse while a bubble is open (intro,
+  // tour or chat) — a run ending mid-coach-mark re-arms the pulse, which would
   // otherwise throb under the open panel; it resumes once the panel closes.
   const pulsing =
     ui.hazbotPulseArmed && simulation.simulationStarted && !runInProgress &&
     !ui.showHazbotFeedback;
 
-  // Coach-mark feedback panel — a two-engine lifecycle (WM-17). When
-  // ui.showHazbotFeedback flips true:
+  // Coach-mark feedback panel — a two-engine lifecycle (WM-17). When the bubble opens
+  // showing the rules:
   //  1. INTRO: open the matched category's `feedback` popover anchored to the robot
   //     face (avatarRef), with the robot-avatar badge SUPPRESSED (showAvatar:false) —
   //     the intro already points at the robot, so the badge would be redundant. The
@@ -105,6 +108,8 @@ export const HazbotButton = observer(function HazbotButton() {
   // Completed/Dismissed event.
   const avatarRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const rulesOpen = ui.showHazbotFeedback && ui.hazbotBubble === "rules";
+  const chatOpen = ui.showHazbotFeedback && ui.hazbotBubble === "chat";
   useEffect(() => {
     // Four places clear `hazbotTourActive`, each owning a different moment: this closed
     // branch, the fresh-open reset just below, the tour's own onDestroyed, and the effect
@@ -113,7 +118,7 @@ export const HazbotButton = observer(function HazbotButton() {
     // component (a run start, Clear All); this branch then holds the invariant on every
     // later render, which is what keeps `.noHazbot` off the render that reopens the
     // panel.
-    if (!ui.showHazbotFeedback) { ui.hazbotTourActive = false; return; }
+    if (!rulesOpen) { ui.hazbotTourActive = false; return; }
     if (!avatarRef.current) return;
     ui.hazbotTourActive = false; // fresh open starts in the intro (enlarged-robot) state
     const engine = getAnalysisEngine();
@@ -272,19 +277,21 @@ export const HazbotButton = observer(function HazbotButton() {
       tourEngine?.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ui.showHazbotFeedback]);
+  }, [rulesOpen]);
+
+  useHazbotChat(chatOpen, avatarRef, buttonRef);
 
   // Writing the flag rather than destroying the engines keeps this a no-op when nothing
   // is open, since MobX suppresses a same-value assignment: no reaction, no re-render and
-  // no log. Lowering the flag is the whole teardown: it re-runs the panel effect, whose
-  // cleanup destroys the engines and clears `hazbotTourActive`.
+  // no log. Lowering the flag is the whole teardown: it closes whichever bubble is open,
+  // and the rules effect's cleanup destroys its engines and clears `hazbotTourActive`.
   useEffect(() => {
     if (!runInProgress) return;
     ui.showHazbotFeedback = false;
   }, [runInProgress, ui]);
 
   const handleClick = () => {
-    ui.showHazbotFeedback = true;          // the effect above renders the panel off this flag
+    ui.openHazbot(hazbotChatMode() ? "chat" : "rules");   // the effects above render the bubble off the flag
     // Acknowledge the run — stop pulsing until the next run completes.
     ui.hazbotPulseArmed = false;
     // Log the request with the matched category, consistent with the other bottom-bar
@@ -300,14 +307,15 @@ export const HazbotButton = observer(function HazbotButton() {
     unlockQuestionsIfEarned(ui);
   };
 
-  // Wrapper state classes: `ready` (pulse halo), `coached` (intro enlarged-robot, intro
-  // only, since the intro anchors to the robot), `noHazbot` (the Zeplin "No Hazbot
-  // Default" state, worn while the tour runs: the button fades to 35% and the robot
-  // avatar is hidden, since the robot shows inside the coach mark instead), `runDisabled`
-  // (faded button while a run is in progress). coached and noHazbot are mutually
-  // exclusive (see the effect). `noHazbot` is conjoined with the panel flag so the state
-  // cannot be reached while the panel is closed: it carries pointer-events:none and no
-  // `disabled` attribute, so a stale hazbotTourActive would leave the button unclickable.
+  // Wrapper state classes: `ready` (pulse halo), `coached` (the enlarged robot, worn by
+  // the intro and the chat bubble, which both anchor to the robot), `noHazbot` (the
+  // Zeplin "No Hazbot Default" state, worn while the tour runs: the button fades to 35%
+  // and the robot avatar is hidden, since the robot shows inside the coach mark
+  // instead), `runDisabled` (faded button while a run is in progress). coached and
+  // noHazbot are mutually exclusive (see the effect). `noHazbot` is conjoined with the
+  // panel flag so the state cannot be reached while the panel is closed: it carries
+  // pointer-events:none and no `disabled` attribute, so a stale hazbotTourActive would
+  // leave the button unclickable.
   const wrapClassName = [
     css.hazbotButtonWrap,
     pulsing ? css.ready : "",

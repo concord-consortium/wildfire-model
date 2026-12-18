@@ -1004,9 +1004,13 @@ it("Clear All while the chat bubble is open closes it and abandons the turn", as
   act(() => { stores.ui.resetHazbotFeedback(); });
   expect(stores.ui.showHazbotFeedback).toBe(false);
   expect(cm.destroy).toHaveBeenCalled();
-  expect(replyListeners).toHaveLength(0);
   resolveStart({ turnId: "t1" });
   await flush();
+  act(() => { replyListeners.forEach(l => l({ turnId: "t1", text: "late" })); });
+  await flush();
+  expect(cm.highlight).toHaveBeenCalledTimes(1);
+  expect((port.replyStatus as jest.Mock).mock.calls).toEqual([["t1", false]]);
+  expect(replyListeners).toHaveLength(0);
   expect(logged("HazbotChatReplyShown")).toEqual([]);
   expect(logged("HazbotChatFallback")).toEqual([]);
 });
@@ -1041,7 +1045,7 @@ it("logs the request for a turn that falls back before its pending state renders
 });
 ```
 
-Each names what it catches: the first, spending the ladder or logging `HazbotFeedbackShown` in chat mode, and a reply drawn by a new engine rather than a second `highlight()`; the fallbacks, a fallback that closes Hazbot instead of switching it, or one that skips the rules path; closing, a late reply drawn after close; the run, losing the hide record; the click while the fallback shows, removing the open guard (checked: the test fails without it); the early reply, drawing the pending line over a reply that has already arrived; Clear All, a reset that leaves the turn listening; rules mode, a turn started on every press; the last, logging the request only from the `pending` phase (checked: it fails that way, with no `HazbotChatTurnRequested`).
+Each names what it catches: the first, spending the ladder or logging `HazbotFeedbackShown` in chat mode, and a reply drawn by a new engine rather than a second `highlight()`; the fallbacks, a fallback that closes Hazbot instead of switching it, or one that skips the rules path; closing, a late reply drawn after close; the run, losing the hide record; the click while the fallback shows, removing the open guard (checked: the test fails without it); the early reply, drawing the pending line over a reply that has already arrived; Clear All, a reset that leaves the turn running (its late reply would be drawn) or stops listening before the reply (no `shown: false`, R20); rules mode, a turn started on every press; the last, logging the request only from the `pending` phase (checked: it fails that way, with no `HazbotChatTurnRequested`).
 
 `translate.test.ts`, beside the `HazbotButtonClicked` case (`:86`): `HazbotChatTurnRequested`, `HazbotChatReplyShown` and `HazbotChatFallback` each translate to `no-op`.
 

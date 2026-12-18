@@ -92,6 +92,12 @@ describe("wildfire translate", () => {
     expect(translate(ev("HazbotButtonClicked", { data: { matchedCategory: 3 } }), "s").kind).toBe("no-op");
   });
 
+  it.each(["HazbotChatTurnRequested", "HazbotChatReplyShown", "HazbotChatFallback"])(
+    "maps %s to no-op, so Hazbot's chat events never become readings", (name) => {
+      expect(translate(ev(name, { data: { ruleSetId: "23", categoryId: 3, feedbackLevel: 1 } }), "s").kind)
+        .toBe("no-op");
+    });
+
   describe("Helitack run-window modifiers", () => {
     const openRunStart = (): WildfireReading => ({
       triggeredBy: "SimulationStarted", sessionId: "s", at: 50, temporalHistory: [],

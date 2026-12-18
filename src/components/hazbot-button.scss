@@ -137,3 +137,10 @@
 .hazbotButtonWrap.noHazbot .avatar {
   visibility: hidden;
 }
+
+// Tutor replies and guidance steps use \n for line breaks, and a long reply scrolls inside the bubble.
+:global(.coachmarks-popover-description) {
+  white-space: pre-line;
+  max-height: 40vh;
+  overflow-y: auto;
+}
