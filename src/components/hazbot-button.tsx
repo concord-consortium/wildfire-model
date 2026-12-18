@@ -4,12 +4,14 @@ import Button from "@mui/material/Button";
 import { useStores } from "../use-stores";
 import { log } from "../log";
 import { unlockQuestionsIfEarned } from "../interactive-state";
-import { getAnalysisEngine, selectFeedback, WildfireDefaults, WildfireReading } from "../hazbot/wildfire";
+import { getAnalysisEngine, selectFeedback } from "../hazbot/wildfire";
 import { buildTour } from "../hazbot/wildfire/build-tour";
 import { tourData } from "../hazbot/wildfire/tour-data.generated";
 import { TourContext } from "../hazbot/wildfire/tour-map";
 import { dropSatisfiedLeadingSteps } from "../hazbot/wildfire/satisfied-steps";
-import { CategorySelection, computeCategorySelectionForEngine, Engine } from "../hazbot/engine";
+import { parseFeedback, readCategories } from "../hazbot/wildfire/hazbot-feedback";
+import { HAZBOT_ARROW, HAZBOT_BUBBLE_POPOVER_OFFSET } from "../hazbot/wildfire/coach-mark-style";
+import { onAvatarGrown } from "./hazbot-avatar";
 import { createCoachmarksEngine, EngineHandle, EngineStep } from "@concord-consortium/coachmarks";
 import { SimulationModel } from "../models/simulation";
 import HazbotBack from "../assets/bottom-bar/hazbot-back.svg";
@@ -18,17 +20,6 @@ import HazbotBlinks from "../assets/bottom-bar/hazbot-blinks.svg";
 
 import "@concord-consortium/coachmarks/styles/hazbot";
 import css from "./hazbot-button.scss";
-
-// The selection rule itself lives in the substrate, since the sidebar and the
-// replay-fixture generator read it too. All this adds is the no-engine case, which the
-// substrate cannot express because it takes an Engine.
-const NO_ENGINE: CategorySelection = { best: null, current: null, used: null };
-const readCategories = (engine: Engine<WildfireReading, WildfireDefaults> | undefined) =>
-  (engine ? computeCategorySelectionForEngine(engine) : NO_ENGINE);
-
-// Shared coach-mark arrow geometry for both the intro popover and the tour, matching
-// the Zeplin design (strokeWidth 3 = the hazbot theme's 3px popover border).
-const HAZBOT_ARROW = { width: 36, height: 18, strokeWidth: 3 };
 
 // Distinct zones currently holding a spark, read at open time for the conditional
 // spark tours (23/4, 33/4, 35/6). sparks are bare Vector2 positions, so map each to
@@ -40,19 +31,6 @@ function countSparkZones(simulation: SimulationModel): number {
     if (cell?.zoneIdx != null) zones.add(cell.zoneIdx);
   }
   return zones.size;
-}
-
-// Parse a category's `feedback` into the popover body + action-button label. The
-// avatar is the speaker, so strip the leading "Hazbot:" prefix; the single trailing
-// bracket token (e.g. `[Okay]`, `[Show me]`, `[Hooray!]`) becomes the button label.
-// Rule-sets carry exactly one token, on the last line. Bold (`**…**`) is left intact
-// in the body for the coachmarks library to render. Exported for unit testing.
-export function parseFeedback(raw: string): { body: string; label: string } {
-  let text = raw.replace(/^\s*Hazbot:\s*/, "");
-  const token = text.match(/\[([^\]]+)\]\s*$/);
-  const label = token ? token[1].trim() : "";
-  if (token) text = text.slice(0, token.index);
-  return { body: text.trim(), label };
 }
 
 // The Hazbot Analysis button (bottom bar), a MobX `observer` child of BottomBar.
@@ -143,7 +121,7 @@ export const HazbotButton = observer(function HazbotButton() {
     const ruleSetId = engine?.ruleSet?.id ?? null;
     // Which rung of the category's feedback ladder this press shows. The level is READ
     // here (the string it names drives parseFeedback / buildTour / the tour's done label
-    // below) but only COMMITTED when the popover actually opens: see openOnce.
+    // below) but only COMMITTED when the popover actually opens: see onAvatarGrown below.
     const shownLevel = matched != null ? (ui.hazbotFeedbackLevels.get(matched) ?? 0) : 0;
     const selected = selectFeedback(engine?.ruleSet, matched, shownLevel);
     const feedback = selected?.feedback ?? "";
@@ -195,7 +173,7 @@ export const HazbotButton = observer(function HazbotButton() {
         showProgress: steps.length > 1,          // a collapsed one-step tour must not read "Step 1 of 1"
         progressText: "Step {{current}} of {{total}}",
         arrow: HAZBOT_ARROW,
-        // popoverOffset 27 (vs the intro's 25) yields the Zeplin ~9px arrow-tip→button
+        // popoverOffset 27 (vs the intro's HAZBOT_BUBBLE_POPOVER_OFFSET) yields the Zeplin ~9px arrow-tip→button
         // gap: coachmarks places the popover box at popoverOffset and the arrow protrudes
         // its height (18) toward the anchor, so visible gap = popoverOffset − arrowHeight.
         popoverOffset: 27,
@@ -232,7 +210,7 @@ export const HazbotButton = observer(function HazbotButton() {
         doneBtnText: label || undefined,         // "Show me" / "Okay" / "Hooray!"
         showOutlineRing: false,
         showAvatar: false,                       // intro already points at the robot button
-        popoverOffset: 25,                       // gap between the arrow tip and the robot
+        popoverOffset: HAZBOT_BUBBLE_POPOVER_OFFSET,
         arrow: HAZBOT_ARROW,
         onCancelRequested: () => { introCancelled = true; intro?.destroy(); },
         onDestroyed: () => {
@@ -253,18 +231,11 @@ export const HazbotButton = observer(function HazbotButton() {
       });
     };
 
-    // Open the INTRO after the `.coached` scale-up transition settles: a CSS transform
-    // does not fire floating-ui's ResizeObserver, so opening mid-grow would anchor to
-    // the un-scaled robot. Wait for the avatar's transform transitionend (fallback
-    // timeout in case it doesn't fire) so the popover offsets by the enlarged size.
-    let opened = false;
-    const openOnce = () => {
-      if (opened) return; // whichever trigger fires first wins; the other no-ops
-      opened = true;
-      // Commit the level HERE, not at the top of the effect: the effect body also runs
-      // for presses that never open a popover (teardown inside this 400ms window, or a
-      // category with no feedback), and a level spent on nothing shown is the same defect
-      // a click-site counter has.
+    // Commit the level once the robot has grown, not at the top of the effect: the effect
+    // body also runs for presses that never open a popover (teardown before the robot has
+    // grown, or a category with no feedback), and a level spent on nothing shown is the
+    // same defect a click-site counter has.
+    const stopWaiting = onAvatarGrown(avatar, () => {
       if (matched != null && selected) {
         ui.hazbotFeedbackLevels.set(matched, selected.level);
         ui.hazbotLastFeedbackShown = { level: selected.level, source: selected.source };
@@ -273,12 +244,7 @@ export const HazbotButton = observer(function HazbotButton() {
         });
       }
       openIntro();
-    };
-    const onTransitionEnd = (e: TransitionEvent) => {
-      if (e.propertyName === "transform") openOnce();
-    };
-    avatar.addEventListener("transitionend", onTransitionEnd);
-    const fallbackId = setTimeout(openOnce, 400);
+    });
     return () => {
       // Programmatic teardown: set `cleanup` BEFORE destroying so neither engine's
       // onDestroyed launches a tour or logs a Completed/Dismissed event.
@@ -288,7 +254,7 @@ export const HazbotButton = observer(function HazbotButton() {
       // component.
       ui.hazbotTourActive = false;
       // The `intro || tourEngine` term is not redundant with the run gate: this
-      // cleanup is registered BEFORE the popover opens (openOnce is deferred to the
+      // cleanup is registered BEFORE the popover opens (onAvatarGrown defers it to the
       // avatar's transitionend, with a 400ms fallback), so a run started in that window
       // would otherwise log a coach mark that was never displayed.
       if (simulation.runInProgress && (intro || tourEngine)) {
@@ -301,8 +267,7 @@ export const HazbotButton = observer(function HazbotButton() {
           feedbackLevel: selected?.level ?? null,
         });
       }
-      avatar.removeEventListener("transitionend", onTransitionEnd);
-      clearTimeout(fallbackId);
+      stopWaiting();
       intro?.destroy();
       tourEngine?.destroy();
     };
