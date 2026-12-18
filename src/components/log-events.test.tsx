@@ -221,6 +221,41 @@ describe("Log events", () => {
       );
       expect(startedCall[1].elevation).toMatch(/^2D array \[\d+x\d+\]$/);
     });
+
+    describe("hazbotMode", () => {
+      const originalLocation = window.location;
+      afterEach(() => {
+        Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+      });
+
+      it.each([["?hazbotMode=chat", "chat"], ["", undefined]])(
+        "carries hazbotMode only when the URL sets it (%p)", async (search, mode) => {
+          Object.defineProperty(window, "location", {
+            value: new URL(`https://wildfire-model.unexisting.url.com/${search}`),
+            writable: true,
+          });
+          stores = createStores();
+          jest.spyOn(stores.simulation, "start").mockImplementation(() => { /* noop */ });
+
+          act(() => {
+            stores.simulation.dataReady = true;
+            stores.simulation.sparks.push(new Vector2(50000, 50000));
+          });
+
+          render(
+            <Provider stores={stores}>
+              <BottomBar />
+            </Provider>
+          );
+
+          await userEvent.click(screen.getByTestId("start-button"));
+
+          const startedCall = mockLog.mock.calls.find(
+            (call: unknown[]) => call[0] === "SimulationStarted"
+          );
+          expect(JSON.parse(JSON.stringify(startedCall[1])).hazbotMode).toBe(mode);
+        });
+    });
   });
 
   describe("SpeedChanged", () => {

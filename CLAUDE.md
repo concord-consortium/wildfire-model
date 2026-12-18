@@ -41,6 +41,7 @@ The app reads config from the query string. For Hazbot validation runs, combine 
 |-------|---------|
 | `hazbotRules=23` | Load ruleset 23 (or whichever number) |
 | `hazbotSidebar=true` | Show the dev sidebar with factor variables + category indicators (✓ active, ✗ inactive) |
+| `hazbotMode=chat` | Hazbot asks the Activity Player's tutor, falling back to the rules feedback; needs `hazbotRules`. Outside the Activity Player it always falls back; to see a reply, run Wildfire inside a local Activity Player with its fake assistant, `?chatDebug=fake` |
 | `preset=plainsTwoZone` | Pick a preset from [src/presets.ts](src/presets.ts) — `plainsTwoZone`, `mountainsandplainsTwoZone`, `hillTwoZone`, `hillThreeZone`, etc. |
 | `helitackAvailable=false` | Disable helitack tool |
 | `fireLineAvailable=false` | Disable fire-line tool |
