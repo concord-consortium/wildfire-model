@@ -6,7 +6,7 @@
 
 ## Implementation Plan
 
-Built against LARA-235's "Message Shapes" and its planned client helpers (`startAiTurn`, `addAiReplyListener`, `removeAiReplyListener`, `setAiContextHandler`, `JsonObject`, `AiTurnError`, `IAiReplyMessage`, and the `aiConversation` fields on `IHostFeatures` and `ISupportedFeatures`), which ship in `lara-interactive-api` `1.16.0-pre.0`. Every step after the first was built as throwaway code against a type shim of that surface, type-checked, linted and tested, and the chat steps were driven in the running app with a throwaway stand-in for the host (Verification). Before code, `master`.
+Built against the "Message Shapes" heading of LARA-235's host guide (`lara-typescript/src/interactive-api-host/interactive-host-guide.md` in lara, section 7) and its client helpers (`startAiTurn`, `addAiReplyListener`, `removeAiReplyListener`, `setAiContextHandler`, `JsonObject`, `AiTurnError`, `IAiReplyMessage`, and the `aiConversation` fields on `IHostFeatures` and `ISupportedFeatures`), which ship in `lara-interactive-api` `1.16.0-pre.0`. Every step after the first was built as throwaway code against a type shim of that surface, type-checked, linted and tested, and the chat steps were driven in the running app with a throwaway stand-in for the host (Verification). Before code, `master`.
 
 ---
 
@@ -23,7 +23,7 @@ Built against LARA-235's "Message Shapes" and its planned client helpers (`start
 npm install --save-exact --legacy-peer-deps @concord-consortium/lara-interactive-api@1.16.0-pre.0
 ```
 
-(`--legacy-peer-deps` as CI installs, `.github/workflows/ci.yml:13`.) Before Dec 15, link the LARA-235 build with `yalc` (`publish:interactive-api-client:yalc` in lara, then `yalc add @concord-consortium/lara-interactive-api`), and do not commit the yalc link. The existing suite passes unchanged: no helper Wildfire uses today changes (LARA-235 R27).
+(`--legacy-peer-deps` as CI installs, `.github/workflows/ci.yml:13`.) Before Dec 15, link the LARA-235 build with `yalc` (`publish:interactive-api-client:yalc` in lara, then `yalc add @concord-consortium/lara-interactive-api`), and do not commit the yalc link. The existing suite passes unchanged: no helper Wildfire uses today changes.
 
 ---
 
@@ -187,7 +187,7 @@ export interface IAiTurn {
 /**
  * Starts a turn whose reply comes back to the caller, and waits for it. Every way a turn can fail (refused at the
  * start, an error or no-reply outcome, no reply within the limit) resolves as one "fallback" outcome, so the caller
- * shows its own answer instead. Every reply that carried text gets a status (LARA-235 R34): the caller reports a
+ * shows its own answer instead. Every reply that carried text gets a status (host guide, "Message Shapes"): the caller reports a
  * drawn reply shown, and a reply that arrives after the turn was abandoned or gave up at the limit is reported not
  * shown, so an accepted turn's listener stays until its reply. Knows nothing about the caller's UI or which tutor
  * answers.
@@ -257,11 +257,11 @@ export const requestAiTurn = (request: IAiTurnRequest, port: IAiTurnPort = activ
 };
 ```
 
-Every turn names its `targetId`, which LARA-235 requires (R3). An `aiReply` with `noReply: true` falls back with reason `noReply` and gets no status (R7, R20).
+Every turn names its `targetId`, which LARA-235's host guide requires. An `aiReply` with `noReply: true` falls back with reason `noReply` and gets no status (R7, R20).
 
-The host port does not register a reply listener outside an iframe: `startAiTurn` resolves `unavailable` there at once without posting (LARA-235 R9), so no reply can come, and the client would otherwise be created only to listen.
+The host port does not register a reply listener outside an iframe: `startAiTurn` resolves `unavailable` there at once without posting (host guide, "Message Shapes"), so no reply can come, and the client would otherwise be created only to listen.
 
-Replies are matched by `turnId` here as well as by the client's router (which already drops replies for turns it was not given, LARA-235 R18), because one client serves every turn on the page: a reply for an abandoned earlier turn must not settle a newer one. A reply can only arrive after `startAiTurn` resolves (it is a later `postMessage`, a later task), so `turnId` is always set before its reply is checked.
+Replies are matched by `turnId` here as well as by the client's router (which already drops replies for turns it was not given, per the host guide), because one client serves every turn on the page: a reply for an abandoned earlier turn must not settle a newer one. A reply can only arrive after `startAiTurn` resolves (it is a later `postMessage`, a later task), so `turnId` is always set before its reply is checked.
 
 Tests (`ai-turn.test.ts`; the throwaway ran 10 before the limit override was trimmed and before R20's statuses and `noReply` were added, so the cases below are planned, not yet run):
 
@@ -1195,10 +1195,10 @@ The first case catches a handler that builds its context from the engine read at
 
 ### Report run state
 
-**Summary**: R21, against LARA-235's spec (`setAiContext(context, run?)`, R35, and its `run` shape, `idle` without a `runId`). Reply status (R20) is in the turn helper and the chat hook.
+**Summary**: R21, against LARA-235's host guide (`setAiContext(context, run?)` and its `run` shape, `idle` without a `runId`). Reply status (R20) is in the turn helper and the chat hook.
 
 **Files affected**:
-- `src/run-state.ts` (new; Wildfire's, so outside the tutor-agnostic `src/ai/`): the run tracker, Wildfire's single source of run state. `startRunTracker(simulation, changed)` runs a MobX reaction over the run's phase, read from `simulationStarted`, `simulationRunning` and `simulationEnded`, and keeps the current `run`, read through `getAiRunState()`: `{state: "idle"}` with no `runId` (LARA-235's spec) at start; a new `runId` minted when a run starts from idle or after an end, kept through its pauses, resumes and end. A burn-out reports `ended` with `"completed"`; a run taken down before it ends (Restart and Clear All, `bottom-bar.tsx:342`, `:354`, both clear `simulationStarted`) reports `ended` with `endReason: "reset"` and then `{state: "idle"}`; a Restart after a burn-out reports only `idle`, since that run already ended. `changed` is called with the current `run` at start (so the host gets `idle` before the first run, R21) and with each change, each call in a microtask carrying the `run` it reports, so a push is built after the code that changed the run has logged its event (`SimulationStopped` after `stop()`, `bottom-bar.tsx:283`; `SimulationEnded` from `app.tsx`'s burn-out reaction) and the Hazbot part reflects it. The tracker takes a callback rather than importing the builder, so `run-state.ts` and `ai-context.ts` do not import each other (`import/no-cycle`)
+- `src/run-state.ts` (new; Wildfire's, so outside the tutor-agnostic `src/ai/`): the run tracker, Wildfire's single source of run state. `startRunTracker(simulation, changed)` runs a MobX reaction over the run's phase, read from `simulationStarted`, `simulationRunning` and `simulationEnded`, and keeps the current `run`, read through `getAiRunState()`: `{state: "idle"}` with no `runId` (host guide) at start; a new `runId` minted when a run starts from idle or after an end, kept through its pauses, resumes and end. A burn-out reports `ended` with `"completed"`; a run taken down before it ends (Restart and Clear All, `bottom-bar.tsx:342`, `:354`, both clear `simulationStarted`) reports `ended` with `endReason: "reset"` and then `{state: "idle"}`; a Restart after a burn-out reports only `idle`, since that run already ended. `changed` is called with the current `run` at start (so the host gets `idle` before the first run, R21) and with each change, each call in a microtask carrying the `run` it reports, so a push is built after the code that changed the run has logged its event (`SimulationStopped` after `stop()`, `bottom-bar.tsx:283`; `SimulationEnded` from `app.tsx`'s burn-out reaction) and the Hazbot part reflects it. The tracker takes a callback rather than importing the builder, so `run-state.ts` and `ai-context.ts` do not import each other (`import/no-cycle`)
 - `src/ai-context.ts`: `buildWildfireAiContext` returns `run`, always present, the tracker's current state, which WM-74 reads rather than keeping its own; `buildWildfireAiContext(stores, run?)` takes the run to carry, defaulting to the tracker's current state, and `pushWildfireAiContext(stores, run)` sends the builder's `context` and `run`, built with the run the tracker reported, through `setAiContext(context, run)`
 - `src/interactive-state.ts`: at runtime init, in both Hazbot modes (pushes need no declaration), `startRunTracker(stores.simulation, run => pushWildfireAiContext(stores, run))`; `getAiContext` answers stay plain context (the host keeps the latest `run`)
 - tests beside each: `run-state.test.ts` over a fake observable simulation (one `runId` through pause, resume and burn-out; reset then idle when taken down running or paused, and a new `runId` after; `idle` at start and nothing more before a run; each report after the code that made the change; nothing after stopping; a run already going reported at start), `ai-context.test.ts` (the run read at each build; the push sends the run it is given), `interactive-state.test.tsx` (`idle` at init and each run change pushed at runtime in both modes, and nothing in report mode)
@@ -1312,7 +1312,7 @@ WM-73's plan creates `src/hazbot/wildfire/coach-mark-style.ts` with `HAZBOT_ARRO
 
 ## Review Round 2: API Flexibility
 
-Checked against LARA-235's spec (requirements Message Shapes, R9, R18; implementation's client helpers): the helper calls `startAiTurn` as written, with the default acknowledgment timeout; it keys nothing on the tutor (the context is Hazbot's own JSON, the reply plain text with bold), and every way no conversation answers ends in one fallback outcome. `setAiContextHandler` takes a sync handler, which R10's is.
+Checked against LARA-235's host guide ("Message Shapes") and its client helpers: the helper calls `startAiTurn` as written, with the default acknowledgment timeout; it keys nothing on the tutor (the context is Hazbot's own JSON, the reply plain text with bold), and every way no conversation answers ends in one fallback outcome. `setAiContextHandler` takes a sync handler, which R10's is.
 
 #### RESOLVED: The turn helper required a context the API makes optional
 LARA-235's `IStartAiTurnRequest.context` is optional; `IAiTurnRequest` and the port required it, so a help button with nothing to add would have had to send `{}`. Fixed in place: both take `context?`.
@@ -1326,7 +1326,7 @@ Doug's lens for this story is that the chat-mode hook stays reusable for any hel
 
 ## Review Round 3: Decision Fidelity
 
-Checked against the Sprint 32 plan's decisions (one turn per press in the run's conversation, the 855 demo on dev with `?chat=true`), the AI server design's section 20 (Hazbot as one consumer of the AI API with its rules as the default, its category one field of the context, help buttons among the callers), the sprint review's proposed text for this story, LARA-235's Message Shapes, and WM-73's three downstream notes. No drift found.
+Checked against the Sprint 32 plan's decisions (one turn per press in the run's conversation, the 855 demo on dev with `?chat=true`), the AI server design's section 20 (Hazbot as one consumer of the AI API with its rules as the default, its category one field of the context, help buttons among the callers), the sprint review's proposed text for this story, the host guide's "Message Shapes", and WM-73's three downstream notes. No drift found.
 
 ## Review Round 4: Code Truth (fresh eyes)
 
@@ -1355,12 +1355,12 @@ The Jira story does not ask for a Wildfire-side stand-in for the host. AP-157, w
 ### Interactive author (WM-73)
 
 #### RESOLVED: A tutor reply that carries a highlight loses its text in Hazbot's bubble
-LARA-235 R20 delivers a reply's highlights as guidance steps, and the sprint's demo wants Hazbot in chat mode plus a highlight on a Wildfire control. WM-73's R16 (WM-73's spec, specs/WM-73-wildfire-guidance-targets-for-ai-highlights-and-to/requirements.md in wildfire-model) has a guidance step close any open Hazbot bubble, chat included, by lowering `showHazbotFeedback`, and this story's R8 abandons the turn on close. So if AP sends the step before the `aiReply`, the reply is ignored; if after, the reply is replaced as soon as it draws. Either way a student pressing Hazbot never reads a reply that comes with a highlight. Every fix changes WM-73's spec, AP-157's ordering or this story's R8.
+LARA-235's host guide ("Message Shapes") delivers a reply's highlights as guidance steps, and the sprint's demo wants Hazbot in chat mode plus a highlight on a Wildfire control. WM-73's R16 (WM-73's spec, specs/WM-73-wildfire-guidance-targets-for-ai-highlights-and-to/requirements.md in wildfire-model) has a guidance step close any open Hazbot bubble, chat included, by lowering `showHazbotFeedback`, and this story's R8 abandons the turn on close. So if AP sends the step before the `aiReply`, the reply is ignored; if after, the reply is replaced as soon as it draws. Either way a student pressing Hazbot never reads a reply that comes with a highlight. Every fix changes WM-73's spec, AP-157's ordering or this story's R8.
 - A) Accept for this sprint: note the limitation in Technical Notes and ask AP-157 to send a Hazbot-initiated turn's highlights only for replies to `replyTo: "chat"`, or not at all.
 - B) WM-73's R16 gains an exception: a guidance step that arrives while Hazbot shows a chat bubble (pending or reply) waits and shows when the bubble closes. **Recommended:** the student reads the reply, then sees the highlight, whatever order AP sends them in.
 - C) This story's R8 gains an exception: a chat bubble closed by a guidance step keeps its turn and reopens with the reply when the step finishes.
 
-**Decision**: B (Doug), widened by Doug afterward: a guidance step that arrives while `showHazbotFeedback` is up and `ui.hazbotBubble === "chat"` reports `waiting` (LARA-235 R12) and waits until Hazbot closes, so a fallback to rules is read before the highlight too; a step that arrives over a rules bubble keeps WM-73's newer-replaces-older rule. Handed to WM-73's author to apply. This story changes nothing: `hazbotBubble` and the open flag are already on `UIModel`.
+**Decision**: B (Doug), widened by Doug afterward: a guidance step that arrives while `showHazbotFeedback` is up and `ui.hazbotBubble === "chat"` reports `waiting` (host guide, "Message Shapes") and waits until Hazbot closes, so a fallback to rules is read before the highlight too; a step that arrives over a rules bubble keeps WM-73's newer-replaces-older rule. Handed to WM-73's author to apply. This story changes nothing: `hazbotBubble` and the open flag are already on `UIModel`.
 
 ## Review Round 6: Multi-role (prose, logs, scope)
 
