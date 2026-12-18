@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "mobx-react";
 import { createStores } from "../models/stores";
@@ -101,6 +101,8 @@ describe("Log events", () => {
       );
       expect(endedIdx).toBeGreaterThanOrEqual(0);
       expect(mockLog.mock.calls[endedIdx][1].reason).toBe("TopBarReloadButtonClicked");
+      // The reload is deferred, so wait for it: left pending, it would fire in a later test.
+      await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
     });
 
     it("does NOT fire on Pause", async () => {
