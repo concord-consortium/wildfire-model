@@ -9,6 +9,7 @@ Project-specific notes for working in this repo. Conventions, gotchas, and tools
 - [src/hazbot/rule-sets/](src/hazbot/rule-sets/) — numbered TypeScript files (`23.ts`, `24.ts`, ...). Each defines factor variables + categories for one ruleset
 - [src/hazbot/engine/sidebar/](src/hazbot/engine/sidebar/) — dev sidebar that surfaces factor variables and category state in the running app
 - [docs/hazbot-validation/](docs/hazbot-validation/) — **auto-generated** validation playbooks (`23.md`, `24.md`, ...). Regenerate via `node scripts/generate-hazbot-validation-playbook.js`. Don't hand-edit
+- [docs/hazbot-chat-mode.md](docs/hazbot-chat-mode.md): Hazbot's chat mode (`hazbotMode=chat`), covering how a press asks the Activity Player's tutor, the AI context Wildfire sends, the fallback to rules feedback, and how to test it
 - [scripts/](scripts/) — playbook generator and impl extraction
 - [specs/](specs/) — work-in-progress feature specs
 - [cypress/](cypress/) — existing Cypress test suite (separate from Playwright MCP usage below)
@@ -41,6 +42,7 @@ The app reads config from the query string. For Hazbot validation runs, combine 
 |-------|---------|
 | `hazbotRules=23` | Load ruleset 23 (or whichever number) |
 | `hazbotSidebar=true` | Show the dev sidebar with factor variables + category indicators (✓ active, ✗ inactive) |
+| `hazbotMode=chat` | Hazbot asks the Activity Player's tutor, falling back to the rules feedback; needs `hazbotRules`. Outside the Activity Player it always falls back; to see a reply, run Wildfire inside a local Activity Player with its fake assistant, `?chatDebug=fake` (recipe in [docs/hazbot-chat-mode.md](docs/hazbot-chat-mode.md)) |
 | `preset=plainsTwoZone` | Pick a preset from [src/presets.ts](src/presets.ts) — `plainsTwoZone`, `mountainsandplainsTwoZone`, `hillTwoZone`, `hillThreeZone`, etc. |
 | `helitackAvailable=false` | Disable helitack tool |
 | `fireLineAvailable=false` | Disable fire-line tool |

@@ -228,7 +228,7 @@ function parseLogEvents(s) {
 const AUTHORED_TOKENS = ["show me", "okay", "hooray!", "got it!"];
 
 // The trailing bracket token, read with the same regex parseFeedback uses at render
-// (hazbot-button.tsx). Returns "" when the string carries none.
+// (hazbot-feedback.ts). Returns "" when the string carries none.
 function parseActionToken(s) {
   const m = String(s).match(/\[([^\]]+)\]\s*$/);
   return m ? m[1].trim() : "";

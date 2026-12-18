@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { Provider } from "mobx-react";
-import { HazbotButton, parseFeedback } from "./hazbot-button";
+import { HazbotButton } from "./hazbot-button";
 import { dropSatisfiedLeadingSteps, SATISFIED_BY } from "../hazbot/wildfire/satisfied-steps";
 import { BottomBar } from "./bottom-bar";
 import { Vector2 } from "three";
@@ -86,8 +86,8 @@ function engineWith(
   return { ruleSet: { id, categories, repeatFeedback } } as unknown as ReturnType<typeof getAnalysisEngine>;
 }
 
-// Open the panel: click the button, then let the panel's open-after-scale-up
-// fallback timer (400ms) fire. The panel normally opens on the avatar's transform
+// Open the panel: click the button, then let onAvatarGrown's 400ms
+// fallback fire. The panel normally opens on the avatar's transform
 // transitionend, but jsdom doesn't run CSS transitions, so we drive the fallback.
 function openPanel() {
   jest.useFakeTimers();
@@ -192,25 +192,6 @@ it("stops the blink loop on unmount (no setState after unmount)", () => {
   act(() => { jest.advanceTimersByTime(5000); });    // any pending timers fire post-unmount
   expect(errSpy).not.toHaveBeenCalled();             // no "set state on unmounted" warning
   jest.useRealTimers();
-});
-
-describe("parseFeedback", () => {
-  it("strips the leading Hazbot: prefix and the trailing [token]", () => {
-    expect(parseFeedback("Hazbot: Hello there [Okay]")).toEqual({ body: "Hello there", label: "Okay" });
-  });
-  it("preserves **bold** markup in the body", () => {
-    expect(parseFeedback("Hazbot: **Remember**, run it [Show me]"))
-      .toEqual({ body: "**Remember**, run it", label: "Show me" });
-  });
-  it("handles a token on its own last line", () => {
-    expect(parseFeedback("Hazbot: line one\n[Got it!]")).toEqual({ body: "line one", label: "Got it!" });
-  });
-  it("returns an empty label when there is no token", () => {
-    expect(parseFeedback("Hazbot: just text")).toEqual({ body: "just text", label: "" });
-  });
-  it("works without a Hazbot: prefix", () => {
-    expect(parseFeedback("Plain body [Hooray!]")).toEqual({ body: "Plain body", label: "Hooray!" });
-  });
 });
 
 describe("Hazbot feedback panel", () => {
@@ -773,8 +754,8 @@ describe("Hazbot feedback levels", () => {
 
     jest.useFakeTimers();
     try {
-      // The press schedules the open on the avatar's transitionend and on the 400ms
-      // fallback; the reset (Clear All / window.test) arrives while both are pending.
+      // The press schedules the open on the avatar's transitionend and on onAvatarGrown's
+      // 400ms fallback; the reset (Clear All / window.test) arrives while both are pending.
       fireEvent.click(screen.getByTestId("hazbot-button"));
       act(() => { stores.ui.resetHazbotFeedback(); });
       act(() => { jest.advanceTimersByTime(400); });

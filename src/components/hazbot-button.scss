@@ -105,7 +105,7 @@
 // baseline while the head grows up and out of the (overflow:visible) button — the
 // ancestor chain must stay overflow:visible so the head isn't clipped (see
 // bottom-bar.scss). The coach mark opens only AFTER this transform transition ends
-// (see hazbot-button.tsx) so the popover anchors to the enlarged robot.
+// (see onAvatarGrown in hazbot-avatar.ts) so the popover anchors to the enlarged robot.
 .hazbotButtonWrap.coached .avatar {
   transform: scale(1.525); // transition is on the base `.avatar` (animates open + close)
 }
@@ -136,4 +136,11 @@
 // "Hazbot Analysis" label keeps its position.
 .hazbotButtonWrap.noHazbot .avatar {
   visibility: hidden;
+}
+
+// Tutor replies use \n for line breaks, and a long reply scrolls inside the bubble.
+:global(.coachmarks-popover-description) {
+  white-space: pre-line;
+  max-height: 40vh;
+  overflow-y: auto;
 }
