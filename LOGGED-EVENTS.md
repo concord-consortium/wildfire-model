@@ -205,7 +205,9 @@ third is a press whose open is pre-empted by teardown inside the roughly 400ms t
 waits for the robot's grow transition, which needs the component to unmount in that window.
 The fourth is a chat-mode press that ended without the rules feedback: either the tutor
 answered, identified by its `HazbotChatReplyShown`, or Hazbot was closed (or hidden by a run
-start) before a reply, which logs `HazbotChatTurnRequested` and nothing after it.
+start) before the rules feedback was drawn. Closed before a reply, the press logs
+`HazbotChatTurnRequested` and nothing after it; closed after a fallback but before the robot
+finished growing, it logs `HazbotChatTurnRequested` then `HazbotChatFallback`.
 
 **Presses that showed the student nothing new** leave *no* gap, because a repeat click on an
 exhausted category still opens a popover and still emits `HazbotFeedbackShown`. Find them as
