@@ -42,3 +42,31 @@ describe("onAvatarGrown", () => {
     expect(grown).not.toHaveBeenCalled();
   });
 });
+
+describe("onAvatarGrown with the browser's running transitions", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const withTransitions = (properties: string[]) => {
+    const avatar = document.createElement("div");
+    avatar.getAnimations = () => properties.map(transitionProperty => ({ transitionProperty }) as unknown as Animation);
+    return avatar;
+  };
+
+  it("calls grown at once when no transform transition is running", () => {
+    const grown = jest.fn();
+    onAvatarGrown(withTransitions(["opacity"]), grown);
+    expect(grown).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(400);
+    expect(grown).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the transitionend while a transform transition is running", () => {
+    const avatar = withTransitions(["transform"]);
+    const grown = jest.fn();
+    onAvatarGrown(avatar, grown);
+    expect(grown).not.toHaveBeenCalled();
+    transitionEnd(avatar, "transform");
+    expect(grown).toHaveBeenCalledTimes(1);
+  });
+});
