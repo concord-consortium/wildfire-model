@@ -1,7 +1,9 @@
 import { IAiReplyMessage } from "@concord-consortium/lara-interactive-api";
-import { defaultReplyLimitMs, IAiTurnPort, requestAiTurn } from "./ai-turn";
+import { defaultReplyLimitMs, IAiTurnPort, lateReplyListenMs, requestAiTurn } from "./ai-turn";
 
-jest.mock("@concord-consortium/lara-interactive-api", () => ({}));
+jest.mock("@concord-consortium/lara-interactive-api", () => ({
+  defaultAiTurnTimeout: jest.requireActual("@concord-consortium/lara-interactive-api").defaultAiTurnTimeout,
+}));
 
 const createPort = () => {
   let listeners: Array<(reply: IAiReplyMessage) => void> = [];
@@ -128,6 +130,29 @@ describe("requestAiTurn", () => {
     jest.advanceTimersByTime(defaultReplyLimitMs);
     await expect(late.result).resolves.toEqual({ kind: "abandoned", turnId: "t2" });
     expect((q.port.replyStatus as jest.Mock).mock.calls).toEqual([["t2", false]]);
+    expect(q.listenerCount()).toBe(0);
+    expect(q.stops()).toBe(1);
+  });
+
+  it("stops listening for a reply that never comes, after a turn hit the limit or was abandoned", async () => {
+    expect(lateReplyListenMs).toBeGreaterThan(defaultReplyLimitMs);
+    const p = createPort();
+    const limited = requestAiTurn({ targetId: "help", context: {} }, p.port);
+    await p.accept("t1");
+    jest.advanceTimersByTime(defaultReplyLimitMs);
+    await expect(limited.result).resolves.toMatchObject({ kind: "fallback", reason: "replyLimit" });
+    jest.advanceTimersByTime(lateReplyListenMs - 1);
+    expect(p.listenerCount()).toBe(1);
+    jest.advanceTimersByTime(1);
+    expect(p.listenerCount()).toBe(0);
+
+    const q = createPort();
+    const abandoned = requestAiTurn({ targetId: "help", context: {} }, q.port);
+    abandoned.abandon();
+    await q.accept("t2");
+    jest.advanceTimersByTime(lateReplyListenMs - 1);
+    expect(q.listenerCount()).toBe(1);
+    jest.advanceTimersByTime(1);
     expect(q.listenerCount()).toBe(0);
     expect(q.stops()).toBe(1);
   });

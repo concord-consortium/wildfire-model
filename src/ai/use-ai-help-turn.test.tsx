@@ -3,7 +3,9 @@ import { render, act } from "@testing-library/react";
 import { IAiTurnPort, setAiTurnPort } from "./ai-turn";
 import { AiHelpTurn, useAiHelpTurn } from "./use-ai-help-turn";
 
-jest.mock("@concord-consortium/lara-interactive-api", () => ({}));
+jest.mock("@concord-consortium/lara-interactive-api", () => ({
+  defaultAiTurnTimeout: jest.requireActual("@concord-consortium/lara-interactive-api").defaultAiTurnTimeout,
+}));
 
 let replyListeners: Array<(r: any) => void> = [];
 let resolveStart: (s: any) => void = () => undefined;

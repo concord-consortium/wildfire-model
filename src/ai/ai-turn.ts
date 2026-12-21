@@ -1,6 +1,6 @@
 import {
-  addAiReplyListener, AiTurnError, IAiReplyMessage, inIframe, JsonObject, removeAiReplyListener, reportAiReplyStatus,
-  startAiTurn
+  addAiReplyListener, AiTurnError, defaultAiTurnTimeout, IAiReplyMessage, inIframe, JsonObject, removeAiReplyListener,
+  reportAiReplyStatus, startAiTurn
 } from "@concord-consortium/lara-interactive-api";
 
 // The interactive API calls a turn needs, behind a port so tests can stand in for the host.
@@ -30,6 +30,9 @@ export const setAiTurnPort = (port: IAiTurnPort = hostAiTurnPort) => { activePor
 
 // The Activity Player chat's own reply timeout, so a turn is not given up on here while the chat still waits.
 export const defaultReplyLimitMs = 75000;
+// How long a turn given up on still listens for its reply: the host's acknowledgment can take its own timeout, and
+// the reply the chat's limit after that. A reply later than this is never reported.
+export const lateReplyListenMs = defaultAiTurnTimeout + defaultReplyLimitMs;
 
 export type AiTurnFallbackReason = AiTurnError | "replyFailed" | "replyTimeout" | "noReply" | "replyLimit";
 export type AiTurnOutcome =
@@ -57,10 +60,10 @@ export interface IAiTurn {
 /**
  * Starts a turn whose reply comes back to the caller, and waits for it. Every way a turn can fail (refused at the
  * start, an error or no-reply outcome, no reply within the limit) resolves as one "fallback" outcome, so the caller
- * shows its own answer instead. Every reply that carried text gets a status: the caller reports a
- * drawn reply shown, and a reply that arrives after the turn was abandoned or gave up at the limit is reported not
- * shown, so an accepted turn's listener stays until its reply. Knows nothing about the caller's UI or which tutor
- * answers.
+ * shows its own answer instead. A reply that carried text gets a status: the caller reports a drawn reply shown, and
+ * a reply that arrives after the turn was abandoned or gave up at the limit is reported not shown. So a turn given up
+ * on keeps listening for its reply, for at most `lateReplyListenMs`. Knows nothing about the caller's UI or which
+ * tutor answers.
  */
 export const requestAiTurn = (request: IAiTurnRequest, port: IAiTurnPort = activePort): IAiTurn => {
   let settled = false;
@@ -71,9 +74,11 @@ export const requestAiTurn = (request: IAiTurnRequest, port: IAiTurnPort = activ
   const result = new Promise<AiTurnOutcome>(resolve => { resolveResult = resolve; });
   let listening = true;
   let unsubscribe: () => void = () => undefined;
+  let listenLimit: ReturnType<typeof setTimeout> | undefined;
   const stopListening = () => {
     if (!listening) return;
     listening = false;
+    clearTimeout(listenLimit);
     unsubscribe();
   };
   const settle = (outcome: AiTurnOutcome, keepListening = false) => {
@@ -81,6 +86,7 @@ export const requestAiTurn = (request: IAiTurnRequest, port: IAiTurnPort = activ
     settled = true;
     clearTimeout(limit);
     if (!keepListening) stopListening();
+    else if (listening) listenLimit = setTimeout(stopListening, lateReplyListenMs);
     resolveResult(outcome);
   };
   const report = (id: string, shown: boolean) => {
@@ -112,7 +118,7 @@ export const requestAiTurn = (request: IAiTurnRequest, port: IAiTurnPort = activ
       return;
     }
     turnId = started.turnId;
-    // Abandoned before the acknowledgment: the listener stays, so the reply is still reported not shown.
+    // Abandoned before the acknowledgment: the listener stays, within its limit, so the reply is still reported not shown.
     if (settled) return;
     limit = setTimeout(
       () => settle({ kind: "fallback", reason: "replyLimit", turnId }, true), defaultReplyLimitMs
