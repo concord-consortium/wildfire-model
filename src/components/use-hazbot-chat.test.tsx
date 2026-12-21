@@ -85,6 +85,30 @@ it("asks the tutor with Hazbot's context, shows the pending line, then the reply
   expect(stores.ui.showHazbotFeedback).toBe(true);
 });
 
+it("offers only close on the pending line, then swaps in the reply's bubble without closing Hazbot", async () => {
+  // Engines that fire onDestroyed from destroy(), as the coachmarks engine does.
+  const engines: Array<{ opts: any; destroy: jest.Mock; highlight: jest.Mock }> = [];
+  (createCoachmarksEngine as jest.Mock).mockImplementation((opts: any) => {
+    const e = { opts, destroy: jest.fn(() => opts.onDestroyed()), highlight: jest.fn(), drive: jest.fn() };
+    engines.push(e);
+    return e;
+  });
+  const stores = setup();
+  click();
+  act(() => { jest.advanceTimersByTime(400); });
+  resolveStart({ turnId: "t1" });
+  await flush();
+  act(() => { replyListeners.forEach(l => l({ turnId: "t1", text: "Try it." })); });
+  await flush();
+  expect(engines.map(e => e.opts.showButtons)).toEqual([["close"], ["next", "close"]]);
+  expect(engines[1].opts.doneBtnText).toBe("Okay");
+  expect(engines[0].destroy).toHaveBeenCalled();
+  expect(engines[1].highlight.mock.calls[0][0].popover.description).toBe("Try it.");
+  expect(stores.ui.showHazbotFeedback).toBe(true);
+  act(() => { engines[1].opts.onCancelRequested(); });
+  expect(stores.ui.showHazbotFeedback).toBe(false);
+});
+
 it("falls back to the rules feedback in the same open when no conversation is offered", async () => {
   const stores = setup();
   click();

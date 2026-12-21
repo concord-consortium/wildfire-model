@@ -41,7 +41,30 @@ export const useHazbotChat = (
   // The reply's step and turn once it is handed to the bubble; it counts as shown when the bubble draws that step.
   const replyStepRef = useRef<{ step: EngineStep; turn: AiHelpTurn & { phase: "reply" } } | null>(null);
 
-  const drawTurn = (bubble: EngineHandle, current: AiHelpTurn) => {
+  // The bubble's buttons are set per engine, so the pending line and the reply each get their own: the pending
+  // line offers only close, since a done button there would end the turn as quietly as closing it.
+  const openBubble = (pending: boolean) => {
+    const bubble = createCoachmarksEngine({
+      showButtons: pending ? ["close"] : ["next", "close"],
+      doneBtnText: "Okay",
+      showOutlineRing: false,
+      showAvatar: false,
+      popoverOffset: HAZBOT_BUBBLE_POPOVER_OFFSET,
+      arrow: HAZBOT_ARROW,
+      onHighlightStarted: (_el, step) => replyDrawnRef.current(step),
+      onCancelRequested: () => bubble.destroy(),
+      // Only the bubble on screen closes Hazbot; one replaced or torn down by this hook is already off bubbleRef.
+      onDestroyed: () => { if (bubbleRef.current === bubble) ui.showHazbotFeedback = false; },
+    });
+    bubbleRef.current = bubble;
+    return bubble;
+  };
+  const closeBubble = () => {
+    const bubble = bubbleRef.current;
+    bubbleRef.current = null;
+    bubble?.destroy();
+  };
+  const drawTurn = (current: AiHelpTurn) => {
     const avatar = avatarRef.current;
     if (!avatar || current.phase === "idle" || current.phase === "fallback") return;
     if (current.phase === "reply" && replyStepRef.current) return;
@@ -53,7 +76,8 @@ export const useHazbotChat = (
       },
     };
     if (current.phase === "reply") replyStepRef.current = { step, turn: current };
-    bubble.highlight(step);
+    closeBubble();
+    openBubble(current.phase === "pending").highlight(step);
   };
   const replyDrawn = (step: EngineStep) => {
     const reply = replyStepRef.current;
@@ -65,12 +89,14 @@ export const useHazbotChat = (
   };
   const drawTurnRef = useRef(drawTurn);
   drawTurnRef.current = drawTurn;
+  const closeBubbleRef = useRef(closeBubble);
+  closeBubbleRef.current = closeBubble;
   const replyDrawnRef = useRef(replyDrawn);
   replyDrawnRef.current = replyDrawn;
 
   useEffect(() => {
     if (turn.phase === "reply" && bubbleRef.current) {
-      drawTurnRef.current(bubbleRef.current, turn);
+      drawTurnRef.current(turn);
     } else if (turn.phase === "fallback") {
       log("HazbotChatFallback", { ...shownFor(viewRef.current), reason: turn.reason, turnId: turn.turnId ?? null });
       ui.hazbotBubble = "rules";
@@ -83,27 +109,12 @@ export const useHazbotChat = (
     let cleanup = false;
     replyStepRef.current = null;
     const stopWaiting = onAvatarGrown(avatar, () => {
-      if (cleanup) return;
-      const bubble = createCoachmarksEngine({
-        showButtons: ["next", "close"],
-        doneBtnText: "Okay",
-        showOutlineRing: false,
-        showAvatar: false,
-        popoverOffset: HAZBOT_BUBBLE_POPOVER_OFFSET,
-        arrow: HAZBOT_ARROW,
-        onHighlightStarted: (_el, step) => replyDrawnRef.current(step),
-        onCancelRequested: () => bubble.destroy(),
-        onDestroyed: () => { if (!cleanup) ui.showHazbotFeedback = false; },
-      });
-      bubbleRef.current = bubble;
-      drawTurnRef.current(bubble, turnRef.current);
+      if (!cleanup) drawTurnRef.current(turnRef.current);
     });
     return () => {
       cleanup = true;
-      const bubble = bubbleRef.current;
-      bubbleRef.current = null;
       stopWaiting();
-      bubble?.destroy();
+      closeBubbleRef.current();
     };
   }, [open, avatarRef, buttonRef, ui]);
 };
