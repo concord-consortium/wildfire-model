@@ -109,6 +109,23 @@ it("offers only close on the pending line, then swaps in the reply's bubble with
   expect(stores.ui.showHazbotFeedback).toBe(false);
 });
 
+it("draws the pending line and the reply when the robot is already grown as the turn starts", async () => {
+  // A browser that lists no running transform transition makes onAvatarGrown call back at once.
+  (HTMLElement.prototype as any).getAnimations = () => [];
+  try {
+    setup();
+    click();
+    expect(cm.highlight.mock.calls.map(c => c[0].popover.description)).toEqual([HAZBOT_CHAT_PENDING]);
+    resolveStart({ turnId: "t1" });
+    await flush();
+    act(() => { replyListeners.forEach(l => l({ turnId: "t1", text: "Now." })); });
+    await flush();
+    expect(cm.highlight.mock.calls.map(c => c[0].popover.description)).toEqual([HAZBOT_CHAT_PENDING, "Now."]);
+  } finally {
+    delete (HTMLElement.prototype as any).getAnimations;
+  }
+});
+
 it("falls back to the rules feedback in the same open when no conversation is offered", async () => {
   const stores = setup();
   click();

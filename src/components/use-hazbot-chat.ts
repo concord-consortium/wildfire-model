@@ -38,6 +38,8 @@ export const useHazbotChat = (
   const turnRef = useRef(turn);
   turnRef.current = turn;
   const bubbleRef = useRef<EngineHandle | null>(null);
+  // Set once the robot has grown for this open; a turn that reaches pending or reply after that is drawn as it arrives.
+  const grownRef = useRef(false);
   // The reply's step and turn once it is handed to the bubble; it counts as shown when the bubble draws that step.
   const replyStepRef = useRef<{ step: EngineStep; turn: AiHelpTurn & { phase: "reply" } } | null>(null);
 
@@ -95,7 +97,7 @@ export const useHazbotChat = (
   replyDrawnRef.current = replyDrawn;
 
   useEffect(() => {
-    if (turn.phase === "reply" && bubbleRef.current) {
+    if ((turn.phase === "pending" || turn.phase === "reply") && grownRef.current) {
       drawTurnRef.current(turn);
     } else if (turn.phase === "fallback") {
       log("HazbotChatFallback", { ...shownFor(viewRef.current), reason: turn.reason, turnId: turn.turnId ?? null });
@@ -109,10 +111,13 @@ export const useHazbotChat = (
     let cleanup = false;
     replyStepRef.current = null;
     const stopWaiting = onAvatarGrown(avatar, () => {
-      if (!cleanup) drawTurnRef.current(turnRef.current);
+      if (cleanup) return;
+      grownRef.current = true;
+      drawTurnRef.current(turnRef.current);
     });
     return () => {
       cleanup = true;
+      grownRef.current = false;
       stopWaiting();
       closeBubbleRef.current();
     };
