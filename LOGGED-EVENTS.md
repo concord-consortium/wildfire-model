@@ -43,6 +43,7 @@ All model coordinates are in feet. Normalized coordinates (x, y) are relative to
 | Event | Parameters | When |
 |-------|-----------|------|
 | `TerrainPanelButtonClicked` | — | User clicks the Setup button: opens Terrain Setup, or no-ops when it is already open. Not an open count: a click on the already-open button logs too. |
+| `GuidancePanelOpened` | `{ stepId: string, targetId: string, panel: "zones" \| "conditions" \| "wind" }` | A guidance step (from the tutor or a tour the host runs) opened the setup panel, or moved an open one, so its target is on screen. Not the student's action: the Setup button's `TerrainPanelButtonClicked` is not logged for it. `stepId` joins it to the host's step-status log. The `TerrainPanelClosed` that ends the visit counts the steps it showed (`reachedWind`), however it reached them. Deliberate engine no-op. |
 | `TerrainPanelClosed` | `{ reason: "cancel", changed: boolean, panel: "zones" \| "conditions" \| "wind", reachedWind: boolean }` | User leaves Terrain Setup without saving, via the Cancel button. `changed` is true when the wizard held an edit that was discarded. `panel` is the panel they left **from**, not the step number shown on screen, which differs between the master model and the activities. `reachedWind` is whether they ever got to the wind panel during this visit, which is not the same question: Previous walks a student back off it, so `panel: "conditions"` with `reachedWind: true` is a normal reading. With the bottom bar's model controls locked while the wizard is open, this is the only close-without-commit route, so a `reason` other than `"cancel"` does not occur today; the parameter marks the boundary against older logs, which carry no parameters at all. |
 | `TerrainPanelSettingsSaved` | — | User clicks OK! in Terrain Setup |
 | `TerrainPanelZoneChanged` | `{ zone }` | User switches zone tab in Terrain Setup |
@@ -96,6 +97,7 @@ field reaches the payload.
 | `HazbotTourCompleted` | `{ ruleSetId: string \| null, categoryId: number \| null, lastStepIndex: number, skippedSteps: number, feedbackLevel: number \| null }` | User finishes the walk-through via the terminal `[Got it!]` button (the tour engine's `onDestroyed` fires without a preceding cancel). `lastStepIndex` is the 0-based index of the last step shown, in the driven array; the authored index is `lastStepIndex + skippedSteps`. `skippedSteps` is repeated here rather than left to a join with `HazbotShowMeClicked`, so the row reads on its own. `feedbackLevel` is the level the tour was launched from. Deliberate engine no-op. See the `categoryId` note below the table. |
 | `HazbotTourDismissed` | `{ ruleSetId: string \| null, categoryId: number \| null, lastStepIndex: number, skippedSteps: number, feedbackLevel: number \| null }` | User closes or Escapes the walk-through before the end (the tour engine's `onCancelRequested` fires). `lastStepIndex` is the 0-based index of the step shown when dismissed, in the driven array; the authored index is `lastStepIndex + skippedSteps`. `skippedSteps` is repeated here rather than left to a join with `HazbotShowMeClicked`, so the row reads on its own. `feedbackLevel` is the level the tour was launched from. Deliberate engine no-op. See the `categoryId` note below the table. |
 | `HazbotCoachMarkHiddenByRun` | `{ ruleSetId: string \| null, categoryId: number \| null, phase: "intro" \| "tour", lastStepIndex: number \| null, skippedSteps: number \| null, feedbackLevel: number \| null }` | A run starts (Start pressed) while a Hazbot coach mark is on screen: the coach mark is destroyed and the button is disabled until the fire stops burning, pauses included. A resume from a pause cannot fire it: the button is unavailable for the whole of a run, so nothing can be open to hide. **Fires only when a coach mark was actually open**, so in rules mode its absence alongside a `SimulationStarted` means nothing was showing, and a run started in the gap between the Hazbot click and the popover opening logs nothing. `phase` is `"intro"` for the feedback popover and `"tour"` for the `[Show me]` walk-through; `phase: "intro"` always carries `lastStepIndex: null` and `skippedSteps: null`, since the intro has no steps. `lastStepIndex` and the `stepCount` it is compared against below are both in driven coordinates, so that comparison is unaffected by a skip; `skippedSteps` recovers the authored index as `lastStepIndex + skippedSteps`. `feedbackLevel` is the level of the coach mark that was on screen, the same value the popover's own `HazbotFeedbackShown` carries and, on the tour phase, the same one on the paired `HazbotShowMeClicked`; it is repeated here so the row reads without a join. **The event says only that a run started while a coach mark was up; it is not by itself a record of abandonment.** Which it is depends on `lastStepIndex` against the `stepCount` on the paired `HazbotShowMeClicked`: below `stepCount - 1` is abandonment-by-running, distinct from the abandonment-by-leaving that a `HazbotShowMeClicked` with no terminator at all still indicates. A **terminal** `lastStepIndex` is the opposite wherever the tour's last step asked the student to press Start, which is six of the live coaching tours. Judge that by what the step asks for, not by what it is anchored to. **41/2, 44/2, 46/2 and 46/4** ask only that ("Click **Start** to run the model!"), so a terminal index there is plain compliance. **44/3 and 46/3** end "Add both a **Fireline** and a **Helitack** while the model is running. Click **Start** to begin!", so a terminal index there is *partial* compliance: the student did the Start half, and this release removes the during-run half from the screen at the moment it becomes actionable. For all six, this event replaces `HazbotTourCompleted` **on one route only**: the terminal popover also carries a `[Got it!]` button, so a student who dismisses before pressing Start still logs `HazbotTourCompleted` as before. Completion counts for these six therefore drop from this release by however many students press Start without dismissing first, which is not recoverable from earlier sessions. In chat mode (`?hazbotMode=chat`) the tutor's bubble is not covered: closing it, whether by the student, Clear All or a run start, logs nothing, so the log cannot tell a chat bubble hidden by a run from one the student closed first. Deliberate engine no-op. See the `categoryId` note below the table. |
+| `HazbotCoachMarkReplaced` | `{ ruleSetId: string \| null, categoryId: number \| null, phase: "intro" \| "tour", lastStepIndex: number \| null, skippedSteps: number \| null, feedbackLevel: number \| null, stepId: string }` | A guidance step arrived while a Hazbot coach mark was on screen and replaced it. Fires only when a coach mark was actually open. Read `lastStepIndex` as for `HazbotCoachMarkHiddenByRun`. `stepId` joins it to the host's step-status log. A tour whose anchor the step's setup-panel move removed logs this and not `HazbotTourDismissed`. Deliberate engine no-op. |
 | `HazbotChatTurnRequested` | `{ ruleSetId: string \| null, categoryId: number \| null, feedbackLevel: number \| null }` | Hazbot was pressed in chat mode (`?hazbotMode=chat`) and asked the Activity Player's tutor. `categoryId` and `feedbackLevel` are what the rules would have shown; the rule set and category (not the level) are sent to the tutor as context, and the ladder is not advanced. Deliberate engine no-op. |
 | `HazbotChatReplyShown` | `{ ruleSetId, categoryId, feedbackLevel, turnId: string, waitMs: number }` | The tutor's reply was drawn in Hazbot's bubble. `turnId` joins the turn in the Activity Player's conversation; `waitMs` is from the press. Deliberate engine no-op. |
 | `HazbotChatFallback` | `{ ruleSetId, categoryId, feedbackLevel, reason: "unavailable" \| "refused" \| "failed" \| "replyFailed" \| "replyTimeout" \| "noReply" \| "replyLimit", turnId: string \| null }` | The tutor did not answer, so Hazbot switched its bubble to the rules feedback. `HazbotFeedbackShown` follows once that feedback is drawn, which it is not if the bubble closes first or the category has no feedback. `unavailable` covers no conversation offered, outside the Activity Player and no acknowledgment within 10 s; `replyTimeout` is the host's reply timeout, `replyLimit` Hazbot's own 75 s; `noReply` is the tutor choosing not to reply. `turnId` is set when the turn had been accepted. Its `ruleSetId`, `categoryId` and `feedbackLevel` are the ones read at the press, the same as on `HazbotChatTurnRequested`; the `HazbotFeedbackShown` that follows picks its category when the fallback runs, so the two can differ if the run state changed while the tutor was asked. Deliberate engine no-op. |
@@ -115,10 +117,10 @@ Round 1 shown a second time rather than Round 2, and Rounds 2 and 3 are levels 3
 five events that carried the field at that boundary: `HazbotFeedbackShown`,
 `HazbotShowMeClicked`, `HazbotTourDismissed`, `HazbotTourCompleted` and
 `HazbotCoachMarkHiddenByRun`. The three chat events (`HazbotChatTurnRequested`,
-`HazbotChatReplyShown`, `HazbotChatFallback`) post-date this boundary and use the new
-numbering. Categories with no Round content (category 1 on every tab) still log level 1 on
-every press, and a tab's top category still logs 1, 2, 2 with `source` `level1`,
-`category100`, `category100`.
+`HazbotChatReplyShown`, `HazbotChatFallback`) and `HazbotCoachMarkReplaced` post-date this
+boundary and use the new numbering. Categories with no Round content (category 1 on every tab)
+still log level 1 on every press, and a tab's top category still logs 1, 2, 2 with `source`
+`level1`, `category100`, `category100`.
 
 On `HazbotFeedbackShown` the two numberings can be told apart by `source` alone:
 `level1Repeat` never occurs before version 9, and `round2` moves from level 2 to level 3. The
@@ -141,10 +143,10 @@ same advice.
 `ruleSetId` is a join key on `AnalysisEngineActivated`, `HazbotFeedbackShown`,
 `HazbotShowMeClicked`, `HazbotTourCompleted`, `HazbotTourDismissed` and
 `HazbotCoachMarkHiddenByRun`, and the same page carries a different value either side of this
-boundary; the three chat events also carry it, and post-date the boundary. From
-`appRulesVersion` 8, tabs 42, 45 and 47 are **41, 44 and 46**; the pages are unchanged, so the two series join end to end
-on the mapping. Sessions cannot be told apart by payload alone, so segment on
-`appRulesVersion`.
+boundary; the three chat events and `HazbotCoachMarkReplaced` also carry it, and post-date the
+boundary. From `appRulesVersion` 8, tabs 42, 45 and 47 are **41, 44 and 46**; the pages are
+unchanged, so the two series join end to end on the mapping. Sessions cannot be told apart by
+payload alone, so segment on `appRulesVersion`.
 
 **54 has no successor.** Act 5.5 is a performance assessment and its Hazbot was removed by
 curriculum decision, so that series is closed as of this version rather than sparse: the
@@ -156,10 +158,10 @@ and a page requesting an id with no rule-set renders no Hazbot button and logs n
 ### `categoryId` on the coach-mark events (`appRulesVersion` 6 onward)
 
 On `HazbotShowMeClicked`, `HazbotTourCompleted`, `HazbotTourDismissed`,
-`HazbotCoachMarkHiddenByRun` and the three chat events (`HazbotChatTurnRequested`,
-`HazbotChatReplyShown`, `HazbotChatFallback`), `categoryId` is the category the feedback was selected
-from, i.e. `categoryUsed`, which **may differ from `matchedCategory` in either
-direction**.
+`HazbotCoachMarkHiddenByRun`, `HazbotCoachMarkReplaced` and the three chat events
+(`HazbotChatTurnRequested`, `HazbotChatReplyShown`, `HazbotChatFallback`), `categoryId` is the
+category the feedback was selected from, i.e. `categoryUsed`, which **may differ from
+`matchedCategory` in either direction**.
 
 Lower is the common case and the point of the change: the student is coached on the run
 they just made rather than on their best run. Higher is rare. It occurs only on tab 44,
@@ -168,8 +170,9 @@ makes a NOT-guarded lower category true that was false over the full session. A
 `categoryId` above `matchedCategory` is documented behavior, not corrupt data.
 
 Before `appRulesVersion` 6, `categoryId` on `HazbotShowMeClicked`, `HazbotTourCompleted` and
-`HazbotTourDismissed` was `matchedCategory`. `HazbotCoachMarkHiddenByRun` and the three chat
-events post-date that boundary and have never carried anything but `categoryUsed`.
+`HazbotTourDismissed` was `matchedCategory`. `HazbotCoachMarkHiddenByRun`,
+`HazbotCoachMarkReplaced` and the three chat events post-date that boundary and have never
+carried anything but `categoryUsed`.
 
 ### `feedbackLevel` is not monotonic within a session (`appRulesVersion` 7 onward)
 
@@ -191,23 +194,27 @@ no `SimulationEnded`, and an analysis keyed on that event alone will miss it.
 The two series answer different questions and are not interchangeable.
 
 **Presses that opened no rules popover** are the gap between them: count
-`HazbotButtonClicked` minus `HazbotFeedbackShown` over a session. **Four things produce
+`HazbotButtonClicked` minus `HazbotFeedbackShown` over a session. **Five things produce
 that gap, and the log does not distinguish the first three**, so read it with the others in mind
 rather than as a single behavior.
 
-The common one is a press while the popover is already open: the button has no disabled
-state and the open flag is already true, so the press registers and displays nothing. The
-second is a press that resolves no feedback to show, when the rule-set failed to load or no
-category matched; the component clears its own flag and returns without opening. That one is
-not a stray event but a per-press condition, so it contributes a gap on *every* press of the
-session, which is the shape to check for before reading a large gap as repeated pressing. The
-third is a press whose open is pre-empted by teardown inside the roughly 400ms the intro
-waits for the robot's grow transition, which needs the component to unmount in that window.
-The fourth is a chat-mode press that ended without the rules feedback: either the tutor
-answered, identified by its `HazbotChatReplyShown`, or Hazbot was closed (or hidden by a run
-start) before the rules feedback was drawn. Closed before a reply, the press logs
-`HazbotChatTurnRequested` and nothing after it; closed after a fallback but before the robot
-finished growing, it logs `HazbotChatTurnRequested` then `HazbotChatFallback`.
+The common one is a press while the popover is already open: the button has no disabled state
+and the open flag is already true, so the press registers and displays nothing. The second is a
+press that resolves no feedback to show, when the rule-set failed to load or no category
+matched; the component clears its own flag and returns without opening. That one is not a stray
+event but a per-press condition, so it contributes a gap on *every* press of the session, which
+is the shape to check for before reading a large gap as repeated pressing. The third is a press
+whose open is pre-empted by teardown inside the roughly 400ms the intro waits for the robot's
+grow transition, which needs the component to unmount in that window. The fourth is a chat-mode
+press that ended without the rules feedback: either the tutor answered, identified by its
+`HazbotChatReplyShown`, or Hazbot was closed (or hidden by a run start) before the rules
+feedback was drawn. Closed before a reply, the press logs `HazbotChatTurnRequested` and nothing
+after it; closed after a fallback but before the robot finished growing, it logs
+`HazbotChatTurnRequested` then `HazbotChatFallback`. The fifth is a guidance step that arrives
+after a rules-mode press, or after a chat fallback, but before the rules popover is drawn: it
+closes Hazbot, and since no coach mark was on screen it logs no `HazbotCoachMarkReplaced`, so
+the press is followed by the step's `GuidancePanelOpened` (for a setup-panel target) or by
+nothing in this log; the host's step-status log has the step.
 
 **Presses that showed the student nothing new** leave *no* gap, because a repeat click on an
 exhausted category still opens a popover and still emits `HazbotFeedbackShown`. Find them as

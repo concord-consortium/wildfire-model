@@ -92,6 +92,15 @@ describe("wildfire translate", () => {
     expect(translate(ev("HazbotButtonClicked", { data: { matchedCategory: 3 } }), "s").kind).toBe("no-op");
   });
 
+  it.each<[string, Record<string, unknown>]>([
+    ["GuidancePanelOpened", { stepId: "s1", targetId: "terrain-wind", panel: "wind" }],
+    ["HazbotCoachMarkReplaced", {
+      ruleSetId: "23", categoryId: 3, phase: "tour", lastStepIndex: 1, skippedSteps: 0, feedbackLevel: 1, stepId: "s1",
+    }],
+  ])("maps %s to no-op, so guidance's events never become readings", (name, data) => {
+    expect(translate(ev(name, { data }), "s")).toEqual({ kind: "no-op" });
+  });
+
   it.each(["HazbotChatTurnRequested", "HazbotChatReplyShown", "HazbotChatFallback"])(
     "maps %s to no-op, so Hazbot's chat events never become readings", (name) => {
       expect(translate(ev(name, { data: { ruleSetId: "23", categoryId: 3, feedbackLevel: 1 } }), "s").kind)

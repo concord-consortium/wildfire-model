@@ -144,6 +144,7 @@ Also exposed in [src/models/stores.ts](src/models/stores.ts):
 - **Restart** stops the running sim and returns to the pre-Start state. **Sparks stay placed**, terrain settings stay set. Factor variables (e.g. `setVegetation`) persist across runs by design — they track *user history*, not current state
 - **Clear All** is a full reset: returns spark count to the preset default, clears terrain customizations, forces user back through Terrain Setup before Spark/Start re-enable
 - **Clear All also clears Hazbot's per-category feedback levels**, so every category opens on level 1 again; **Restart does not**. To reset the levels without losing the terrain setup, call `window.test.resetHazbotFeedbackLevels()`. Neither route closes a coach-mark tour that is driving: the Clear All tours instruct that click as their own first step, so the tour has to survive it
+- **The setup panel's step lives in `ui.terrainPanelStep`** (read through `shownTerrainPanelStep`, which skips the zones step when the author fixed the zone count), so code outside the panel can open it at a step with `ui.openTerrainPanel(step)`. Closing the panel resets it to the first step
 
 When testing categories that require fresh spark placement (e.g. Category 4 → Category 5), use Clear All, not Restart.
 
