@@ -1126,3 +1126,95 @@ describe("Run-start coach-mark teardown (WM-31)", () => {
     expect(logSpy).not.toHaveBeenCalledWith("HazbotTourCompleted", expect.anything());
   });
 });
+
+describe("A guidance step replacing Hazbot's coach mark", () => {
+  beforeEach(useCoachingEngine);
+
+  it("tears down a driving tour and logs HazbotCoachMarkReplaced with the step's id", () => {
+    const logSpy = jest.spyOn(logModule, "log").mockImplementation(() => undefined);
+    const { stores } = renderWithStores();
+    openPanel();
+    activateShowMe();
+    act(() => { engines[1].opts.onHighlightStarted(undefined, {}, { state: { activeIndex: 1 } }); });
+    act(() => { stores.ui.replaceHazbotCoachMark("s1"); });
+    expect(engines[1].destroy).toHaveBeenCalled();
+    act(() => { engines[1].opts.onDestroyed(); });
+    expect(logSpy).toHaveBeenCalledWith("HazbotCoachMarkReplaced", {
+      ruleSetId: "23", categoryId: 2, phase: "tour",
+      lastStepIndex: 1, skippedSteps: 1, feedbackLevel: 1, stepId: "s1",
+    });
+    expect(logSpy).not.toHaveBeenCalledWith("HazbotTourDismissed", expect.anything());
+    expect(logSpy).not.toHaveBeenCalledWith("HazbotTourCompleted", expect.anything());
+    expect(logSpy).not.toHaveBeenCalledWith("HazbotCoachMarkHiddenByRun", expect.anything());
+  });
+
+  it("logs the intro as phase intro", () => {
+    const logSpy = jest.spyOn(logModule, "log").mockImplementation(() => undefined);
+    const { stores } = renderWithStores();
+    openPanel();
+    act(() => { stores.ui.replaceHazbotCoachMark("s1"); });
+    expect(engines[0].destroy).toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalledWith("HazbotCoachMarkReplaced", {
+      ruleSetId: "23", categoryId: 2, phase: "intro",
+      lastStepIndex: null, skippedSteps: null, feedbackLevel: 1, stepId: "s1",
+    });
+  });
+
+  it("logs nothing for a replace before the popover opens, and a later run start logs HiddenByRun", () => {
+    const logSpy = jest.spyOn(logModule, "log").mockImplementation(() => undefined);
+    const { stores } = renderWithStores();
+    jest.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByTestId("hazbot-button"));
+      act(() => { jest.advanceTimersByTime(100); });
+      expect(engines).toHaveLength(0);
+      act(() => { stores.ui.replaceHazbotCoachMark("s1"); });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(logSpy).not.toHaveBeenCalledWith("HazbotCoachMarkReplaced", expect.anything());
+    openPanel();
+    expect(engines).toHaveLength(1);
+    startRun(stores);
+    expect(logSpy).toHaveBeenCalledWith("HazbotCoachMarkHiddenByRun", expect.objectContaining({ phase: "intro" }));
+    expect(logSpy).not.toHaveBeenCalledWith("HazbotCoachMarkReplaced", expect.anything());
+  });
+
+  it("does not log the student's later close as a replace when the replace ran before the rules effect", () => {
+    const logSpy = jest.spyOn(logModule, "log").mockImplementation(() => undefined);
+    const { stores } = renderWithStores();
+    act(() => {
+      stores.ui.openHazbot("rules");
+      stores.ui.replaceHazbotCoachMark("s1");
+    });
+    expect(stores.ui.hazbotReplacedByStepId).toBe("s1");
+    openPanel();
+    expect(engines).toHaveLength(1);
+    act(() => { engines[0].opts.onCancelRequested(); });
+    act(() => { engines[0].opts.onDestroyed(); });
+    expect(stores.ui.showHazbotFeedback).toBe(false);
+    expect(logSpy).not.toHaveBeenCalledWith("HazbotCoachMarkReplaced", expect.anything());
+  });
+
+  it("does not record a replace when no Hazbot coach mark is open", () => {
+    const stores = createStores();
+    stores.ui.replaceHazbotCoachMark("s1");
+    expect(stores.ui.hazbotReplacedByStepId).toBeUndefined();
+  });
+
+  it("does not log the tour's lost anchor as the student's dismissal when it fires before the cleanup", () => {
+    const logSpy = jest.spyOn(logModule, "log").mockImplementation(() => undefined);
+    const { stores } = renderWithStores();
+    openPanel();
+    activateShowMe();
+    act(() => {
+      stores.ui.replaceHazbotCoachMark("s1");
+      engines[1].opts.onCancelRequested();
+      expect(logSpy).not.toHaveBeenCalledWith("HazbotCoachMarkReplaced", expect.anything());
+    });
+    expect(logSpy).toHaveBeenCalledWith("HazbotCoachMarkReplaced", expect.objectContaining({
+      phase: "tour", stepId: "s1"
+    }));
+    expect(logSpy).not.toHaveBeenCalledWith("HazbotTourDismissed", expect.anything());
+  });
+});

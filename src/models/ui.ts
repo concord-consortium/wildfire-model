@@ -64,6 +64,9 @@ export class UIModel {
   // click opens Hazbot, and switched to rules when the tutor does not answer.
   @observable public hazbotBubble: "rules" | "chat" = "rules";
 
+  // The guidance step that last closed Hazbot's coach mark, for the teardown's log; cleared when the rules next open.
+  public hazbotReplacedByStepId: string | undefined = undefined;
+
   constructor() {
     makeObservable(this);
   }
@@ -88,6 +91,14 @@ export class UIModel {
     if (this.showHazbotFeedback) return;
     this.hazbotBubble = bubble;
     this.showHazbotFeedback = true;
+  }
+
+  // Closes Hazbot's coach mark for a guidance step; lowering showHazbotFeedback is the whole teardown, as for a
+  // run start. Does nothing when no coach mark is open, so the field is never left set with no teardown to read it.
+  public replaceHazbotCoachMark(stepId: string) {
+    if (!this.showHazbotFeedback) return;
+    this.hazbotReplacedByStepId = stepId;
+    this.showHazbotFeedback = false;
   }
 
   // Clear All and window.test.resetHazbotFeedbackLevels() both come through here.

@@ -123,6 +123,7 @@ export const HazbotButton = observer(function HazbotButton() {
     if (!rulesOpen) { ui.hazbotTourActive = false; return; }
     if (!avatarRef.current) return;
     ui.hazbotTourActive = false; // fresh open starts in the intro (enlarged-robot) state
+    ui.hazbotReplacedByStepId = undefined;
     const engine = getAnalysisEngine();
     const { used: matched } = readCategories(engine);
     const ruleSetId = engine?.ruleSet?.id ?? null;
@@ -187,10 +188,14 @@ export const HazbotButton = observer(function HazbotButton() {
         onHighlightStarted: (_el, _step, { state }) => { lastStepIndex = state.activeIndex; },
         onCancelRequested: () => {
           tourCancelled = true;
-          log("HazbotTourDismissed", {
-            ruleSetId, categoryId: matched, lastStepIndex, skippedSteps,
-            feedbackLevel: selected?.level ?? null,
-          });
+          // A guidance step that moves the setup panel can remove this tour's anchor before the effect
+          // cleanup runs; that cleanup logs the replace, so this is not the student's close.
+          if (!ui.hazbotReplacedByStepId) {
+            log("HazbotTourDismissed", {
+              ruleSetId, categoryId: matched, lastStepIndex, skippedSteps,
+              feedbackLevel: selected?.level ?? null,
+            });
+          }
           tourEngine?.destroy();
         },
         onDestroyed: () => {
@@ -261,15 +266,14 @@ export const HazbotButton = observer(function HazbotButton() {
       // cleanup is registered BEFORE the popover opens (onAvatarGrown defers it to the
       // avatar's transitionend, with a 400ms fallback), so a run started in that window
       // would otherwise log a coach mark that was never displayed.
-      if (simulation.runInProgress && (intro || tourEngine)) {
-        log("HazbotCoachMarkHiddenByRun", {
-          ruleSetId,
-          categoryId: matched,
-          phase: tourEngine ? "tour" : "intro",
-          lastStepIndex,
-          skippedSteps,
-          feedbackLevel: selected?.level ?? null,
-        });
+      const replacedByStepId = ui.hazbotReplacedByStepId;
+      if (intro || tourEngine) {
+        const shown = {
+          ruleSetId, categoryId: matched, phase: tourEngine ? "tour" : "intro",
+          lastStepIndex, skippedSteps, feedbackLevel: selected?.level ?? null,
+        };
+        if (replacedByStepId) log("HazbotCoachMarkReplaced", { ...shown, stepId: replacedByStepId });
+        else if (simulation.runInProgress) log("HazbotCoachMarkHiddenByRun", shown);
       }
       stopWaiting();
       intro?.destroy();
