@@ -126,7 +126,7 @@
     "webpack-dev-server": "^4.15.0"
   },
   "dependencies": {
-    "@concord-consortium/coachmarks": "0.0.1-pre.11",
+    "@concord-consortium/coachmarks": "0.1.0",
     "@concord-consortium/lara-interactive-api": "1.16.0",
     "@concord-consortium/log-monitor": "^1.0.0",
     "@emotion/react": "^11.11.0",
