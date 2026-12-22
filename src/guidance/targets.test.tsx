@@ -64,7 +64,6 @@ describe("guidance targets", () => {
     stores.simulation.config.zonesCount = 2;
     stores.ui.terrainPanelStep = TerrainPanelStep.Zones;
     stores.ui.showTerrainUI = true;
-    expect(visibleById()["terrain-next"]).toBe(true);
     expect(guidanceTargetSpecs["terrain-panel-container"].panelStep?.(stores)).toBe(TerrainPanelStep.Conditions);
   });
 

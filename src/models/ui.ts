@@ -94,7 +94,7 @@ export class UIModel {
   }
 
   // Closes Hazbot's coach mark for a guidance step; lowering showHazbotFeedback is the whole teardown, as for a
-  // run start. Does nothing when no coach mark is open, so the field is never left set with no teardown to read it.
+  // run start. Does nothing while Hazbot is closed, so the field is never left set with no teardown to read it.
   public replaceHazbotCoachMark(stepId: string) {
     if (!this.showHazbotFeedback) return;
     this.hazbotReplacedByStepId = stepId;

@@ -584,6 +584,65 @@ describe("GuidanceController with the real coach marks and setup panel", () => {
   });
 });
 
+describe("GuidanceController with the real coach marks and bottom bar", () => {
+  let unstub: () => void;
+  let stores: IStores;
+  let fake: ReturnType<typeof makePort>;
+  let controller: GuidanceController;
+
+  beforeEach(() => {
+    unstub = stubLayout();
+    mockLog.mockClear();
+    stores = createStores();
+    fake = makePort(createCoachmarksEngine);
+    controller = new GuidanceController(stores, fake.port);
+    controller.start();
+  });
+
+  afterEach(() => {
+    act(() => controller.dispose());
+    unstub();
+  });
+
+  const shown = [{ stepId: "s1", status: "shown" }];
+  const stepButton = () => screen.queryByTestId("coachmarks-popover-next-btn");
+
+  const showAndWait = async (overrides: Partial<IShowGuidanceStepMessage>) => {
+    render(
+      <Provider stores={stores}>
+        <TerrainPanel />
+        <BottomBar />
+      </Provider>
+    );
+    act(() => controller.showStep(step(overrides)));
+    await waitFor(() => expect(fake.reports()).toEqual(shown));
+  };
+
+  it("shows the step's button on a disabled target for a targetAction step, and completes on it", async () => {
+    await showAndWait({ targetId: "fireline-button", advance: "targetAction" });
+    expect(screen.getByTestId("fireline-button")).toBeDisabled();
+    expect(stepButton()).toHaveTextContent("Done");
+    act(() => stepButton()?.click());
+    await waitFor(() => expect(fake.reports()).toEqual([...shown, { stepId: "s1", status: "completed" }]));
+  });
+
+  it("hides the step's button on a usable target for a targetAction step, and completes on a click on it", async () => {
+    await showAndWait({ targetId: "terrain-button", advance: "targetAction" });
+    expect(screen.getByTestId("terrain-button")).toBeEnabled();
+    expect(stepButton()).toBeNull();
+    act(() => screen.getByTestId("terrain-button").click());
+    await waitFor(() => expect(fake.reports()).toEqual([...shown, { stepId: "s1", status: "completed" }]));
+  });
+
+  it("reports targetLost when the student cancels the setup panel under a step on it", async () => {
+    await showAndWait({ targetId: "terrain-wind" });
+    act(() => screen.getByTestId("terrain-cancel").click());
+    await waitFor(() => expect(fake.reports()).toEqual([
+      ...shown, { stepId: "s1", status: "dismissed", reason: "targetLost" }
+    ]));
+  });
+});
+
 describe("Releasing a waiting step on Clear All", () => {
   let previousActEnvironment: unknown;
 

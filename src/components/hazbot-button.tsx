@@ -262,11 +262,11 @@ export const HazbotButton = observer(function HazbotButton() {
       // resetHazbotFeedback() and the `.noHazbot` class, and the store outlives this
       // component.
       ui.hazbotTourActive = false;
-      // The `intro || tourEngine` term is not redundant with the run gate: this
-      // cleanup is registered BEFORE the popover opens (onAvatarGrown defers it to the
-      // avatar's transitionend, with a 400ms fallback), so a run started in that window
-      // would otherwise log a coach mark that was never displayed.
       const replacedByStepId = ui.hazbotReplacedByStepId;
+      // The `intro || tourEngine` term is needed: this cleanup is registered BEFORE the
+      // popover opens (onAvatarGrown defers it to the avatar's transitionend, with a 400ms
+      // fallback), so a run or a guidance step in that window would otherwise log a coach
+      // mark that was never displayed.
       if (intro || tourEngine) {
         const shown = {
           ruleSetId, categoryId: matched, phase: tourEngine ? "tour" : "intro",
