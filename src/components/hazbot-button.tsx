@@ -10,7 +10,9 @@ import { tourData } from "../hazbot/wildfire/tour-data.generated";
 import { TourContext } from "../hazbot/wildfire/tour-map";
 import { dropSatisfiedLeadingSteps } from "../hazbot/wildfire/satisfied-steps";
 import { parseFeedback, readCategories } from "../hazbot/wildfire/hazbot-feedback";
-import { HAZBOT_ARROW, HAZBOT_BUBBLE_POPOVER_OFFSET } from "../hazbot/wildfire/coach-mark-style";
+import {
+  HAZBOT_ARROW, HAZBOT_BUBBLE_POPOVER_OFFSET, HAZBOT_TOUR_POPOVER_OFFSET
+} from "../hazbot/wildfire/coach-mark-style";
 import { hazbotChatMode } from "../hazbot/wildfire/hazbot-mode";
 import { onAvatarGrown } from "./hazbot-avatar";
 import { useHazbotChat } from "./use-hazbot-chat";
@@ -178,10 +180,7 @@ export const HazbotButton = observer(function HazbotButton() {
         showProgress: steps.length > 1,          // a collapsed one-step tour must not read "Step 1 of 1"
         progressText: "Step {{current}} of {{total}}",
         arrow: HAZBOT_ARROW,
-        // popoverOffset 27 (vs the intro's HAZBOT_BUBBLE_POPOVER_OFFSET) yields the Zeplin ~9px arrow-tip→button
-        // gap: coachmarks places the popover box at popoverOffset and the arrow protrudes
-        // its height (18) toward the anchor, so visible gap = popoverOffset − arrowHeight.
-        popoverOffset: 27,
+        popoverOffset: HAZBOT_TOUR_POPOVER_OFFSET,
         showButtons: ["next", "close"],
         doneBtnText: tourDoneLabel,
         nextBtnText: "Continue",                 // only rendered when a gated step's anchor is dead
