@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "mobx-react";
 import { createStores } from "../models/stores";
@@ -101,6 +101,8 @@ describe("Log events", () => {
       );
       expect(endedIdx).toBeGreaterThanOrEqual(0);
       expect(mockLog.mock.calls[endedIdx][1].reason).toBe("TopBarReloadButtonClicked");
+      // The reload is deferred, so wait for it: left pending, it would fire in a later test.
+      await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
     });
 
     it("does NOT fire on Pause", async () => {
@@ -220,6 +222,41 @@ describe("Log events", () => {
         (call: unknown[]) => call[0] === "SimulationStarted"
       );
       expect(startedCall[1].elevation).toMatch(/^2D array \[\d+x\d+\]$/);
+    });
+
+    describe("hazbotMode", () => {
+      const originalLocation = window.location;
+      afterEach(() => {
+        Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+      });
+
+      it.each([["?hazbotMode=chat", "chat"], ["", undefined]])(
+        "carries hazbotMode only when the URL sets it (%p)", async (search, mode) => {
+          Object.defineProperty(window, "location", {
+            value: new URL(`https://wildfire-model.unexisting.url.com/${search}`),
+            writable: true,
+          });
+          stores = createStores();
+          jest.spyOn(stores.simulation, "start").mockImplementation(() => { /* noop */ });
+
+          act(() => {
+            stores.simulation.dataReady = true;
+            stores.simulation.sparks.push(new Vector2(50000, 50000));
+          });
+
+          render(
+            <Provider stores={stores}>
+              <BottomBar />
+            </Provider>
+          );
+
+          await userEvent.click(screen.getByTestId("start-button"));
+
+          const startedCall = mockLog.mock.calls.find(
+            (call: unknown[]) => call[0] === "SimulationStarted"
+          );
+          expect(JSON.parse(JSON.stringify(startedCall[1])).hazbotMode).toBe(mode);
+        });
     });
   });
 

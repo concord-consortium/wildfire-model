@@ -137,6 +137,9 @@ export interface ISimulationConfig {
   // hazbotSidebar: developer/researcher tool — mounts the substrate's debug sidebar.
   hazbotRules?: string | number;
   hazbotSidebar: boolean;
+  // hazbotMode: "chat" asks the Activity Player's tutor when Hazbot is pressed, falling back to the
+  // rules feedback whenever no conversation answers; absent or any other value shows the rules feedback.
+  hazbotMode?: "rules" | "chat";
   // Developer/designer tool: when true, overlays a 1px red line across the
   // viewport at the bottom-bar icon-label baseline (Setup / Spark / etc.).
   // Useful for verifying alignment of new bottom-bar elements against the
@@ -246,6 +249,7 @@ export const getDefaultConfig: () => IUrlConfig = () => ({
   logMonitor: false,
   hazbotRules: undefined,
   hazbotSidebar: false,
+  hazbotMode: undefined,
   bottomBarBaseline: false,
   topLines: false,
   cameraSettings: false
