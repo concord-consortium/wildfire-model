@@ -2,6 +2,7 @@ import { observable, makeObservable } from "mobx";
 import { CHART_TAB_INITIAL_OPEN } from "../hazbot/wildfire/constants";
 import { log } from "../log";
 import type { ISavedRunState } from "./saved-state";
+import { TerrainPanelStep, TerrainPanelStepValue } from "./terrain-panel-steps";
 
 export enum Interaction {
   PlaceSpark = "PlaceSpark",
@@ -17,6 +18,11 @@ export class UIModel {
   // in stores.ts, so ?showVegetationKey=true opens a task with the key already on.
   @observable public showVegetationKey = false;
   @observable public showTerrainUI = false;
+  // The setup panel's current step. TerrainPanel resets it to the first step whenever the panel closes.
+  @observable public terrainPanelStep: TerrainPanelStepValue = TerrainPanelStep.Zones;
+  // True while the student has picked a zone count that the zones step's Next has not applied yet. Applying it
+  // resets the zones, so only the student's own Next may do it.
+  @observable public terrainZonesCountPending = false;
   // True in report mode, where a saved run is only looked at.
   @observable public readOnly = false;
   // True once the student met the question-unlock rule, in this visit or a saved one. Never cleared.
@@ -67,6 +73,13 @@ export class UIModel {
     if (open === this.showChart) return;
     this.showChart = open;
     log(open ? "ChartTabShown" : "ChartTabHidden");
+  }
+
+  // Opens the setup panel at a step, or moves it there if it is already open.
+  public openTerrainPanel(step: TerrainPanelStepValue) {
+    this.interaction = null;
+    this.terrainPanelStep = step;
+    this.showTerrainUI = true;
   }
 
   // Opens Hazbot showing `bubble`. Every opener names what the bubble shows, so an open never reuses the
