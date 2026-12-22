@@ -147,7 +147,7 @@ export class GuidanceController {
     const { simulation, ui } = this.stores;
     if (simulation.runInProgress) return "busy";
     if (!simulation.setupEnabled) return "locked";
-    // Moving on would apply the count and reset the student's zones.
+    // Moving on would skip the panel's Next, which applies the picked count, so the student's choice would be lost.
     if (ui.terrainZonesCountPending && panelStep > shownPanelStep(this.stores)) return "zonesCountPending";
     return null;
   }
@@ -195,6 +195,7 @@ export class GuidanceController {
       // A lost anchor and the student's close or Escape share this callback. Check the drawn element,
       // not the selector: a panel step can replace it with a new element under the same testid.
       onCancelRequested: () => {
+        if (this.active !== active) return;
         const targetGone = active.anchor
           ? !active.anchor.isConnected
           : !document.querySelector(active.targetSelector);

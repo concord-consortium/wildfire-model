@@ -1,5 +1,5 @@
 import React from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "mobx-react";
 import type { IShowGuidanceStepMessage, IGuidanceStepStatusMessage } from "@concord-consortium/lara-interactive-api";
 import { createCoachmarksEngine, CreateCoachmarksEngineArgs, EngineHandle } from "@concord-consortium/coachmarks";
@@ -341,6 +341,16 @@ describe("GuidanceController", () => {
       expect(fake.reports()).toEqual([{ stepId: "s1", status: "shown" }]);
     });
 
+    it("ignores a cancel from a replaced step's engine", () => {
+      controller.showStep(step());
+      const replacedArgs = engineArgs();
+      controller.showStep(step({ stepId: "s2" }));
+      engineArgs(1).onHighlightStarted?.(anchor(), {} as any, {} as any);
+      replacedArgs.onCancelRequested?.();
+      expect(fake.engines[1].destroy).not.toHaveBeenCalled();
+      expect(fake.reports()).toEqual([{ stepId: "s2", status: "shown" }]);
+    });
+
     it("takes an unended step down without a status when the next one arrives", () => {
       fake.listeners.step?.(step());
       engineArgs().onHighlightStarted?.(anchor(), {} as any, {} as any);
@@ -574,6 +584,20 @@ describe("GuidanceController with the real coach marks and setup panel", () => {
     act(() => screen.getByTestId("terrain-next").click());
     expect(await screen.findByTestId("terrain-wind")).toBeInTheDocument();
     expect(fake.reports()).toEqual([{ stepId: "s1", status: "shown" }, { stepId: "s1", status: "completed" }]);
+  });
+
+  it("moves an open panel to the step's control keeping an unsaved edit, which OK! then applies", async () => {
+    render(<Provider stores={stores}><TerrainPanel /></Provider>);
+    act(() => stores.ui.openTerrainPanel(TerrainPanelStep.Conditions));
+    const before = stores.simulation.zones[0].droughtLevel;
+    const edited = before === 3 ? 0 : 3;
+    // eslint-disable-next-line testing-library/no-node-access
+    fireEvent.change(screen.getByTestId("drought-slider").querySelector("input")!, { target: { value: `${edited}` } });
+    act(() => controller.showStep(step({ targetId: "terrain-wind" })));
+    expect(await screen.findByTestId("terrain-wind")).toBeInTheDocument();
+    expect(stores.simulation.zones[0].droughtLevel).toBe(before);
+    act(() => screen.getByRole("button", { name: "OK!" }).click());
+    expect(stores.simulation.zones[0].droughtLevel).toBe(edited);
   });
 
   it("completes a step on the panel's Next when the student presses the bubble's button", async () => {
