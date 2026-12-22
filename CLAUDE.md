@@ -5,7 +5,7 @@ Project-specific notes for working in this repo. Conventions, gotchas, and tools
 ## Project layout
 
 - [src/](src/) — application source (React + MobX + Three.js via react-three-fiber)
-- [src/guidance/](src/guidance/): the guidance targets Wildfire declares to the host and the controller that draws the host's highlight and tour steps with coach marks
+- [src/guidance/](src/guidance/): the guidance targets Wildfire declares to the host and the controller that draws the host's highlight and tour steps with coach marks ([docs/guidance.md](docs/guidance.md))
 - [src/hazbot/](src/hazbot/) — analysis engine that classifies user behavior into pedagogical categories (the "Hazbot")
 - [src/hazbot/rule-sets/](src/hazbot/rule-sets/) — numbered TypeScript files (`23.ts`, `24.ts`, ...). Each defines factor variables + categories for one ruleset
 - [src/hazbot/engine/sidebar/](src/hazbot/engine/sidebar/) — dev sidebar that surfaces factor variables and category state in the running app

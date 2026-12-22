@@ -215,7 +215,8 @@ export class GuidanceController {
     this.takeDown();
   }
 
-  // Takes the active step down without reporting anything.
+  // Takes the active step down without reporting anything. A setup panel opened for the step stays open: the
+  // student may be mid-edit, and a tour moving between panel steps would otherwise close and reopen it.
   private takeDown() {
     const active = this.active;
     if (!active) return;

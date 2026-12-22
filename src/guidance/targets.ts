@@ -27,7 +27,8 @@ const panelOpenAt = (...steps: TerrainPanelStepValue[]) => (stores: GuidanceStor
   stores.ui.showTerrainUI && steps.includes(shownPanelStep(stores));
 const fixed = (text: string) => () => text;
 
-// Typed by AnchorTestId, so adding an anchor without a target entry does not compile.
+// Typed by AnchorTestId, so adding an anchor without a target entry does not compile. A new or renamed id
+// needs a new ForeverLearning catalog version before the tutor can use it (docs/guidance.md).
 export const guidanceTargetSpecs: Record<AnchorTestId, ITargetSpec> = {
   "restart-button": { label: fixed(bottomBarLabels.restart), visible: always },
   "clear-all-button": { label: fixed(bottomBarLabels.clearAll), visible: always },
