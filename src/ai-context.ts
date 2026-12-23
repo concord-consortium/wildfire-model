@@ -10,7 +10,8 @@ import { simulationState } from "./ai/simulation-ai-context";
 export const AI_FEEDBACK_ITEMS_KEY = "aiFeedbackItems";
 
 // Wildfire's whole AI context. Every context Wildfire sends replaces the previous one, so each is built here:
-// a turn's, a getAiContext answer and a run-change push. A part of the context is added here, not sent alone.
+// a turn's, a getAiContext answer, a run-change push and the push after each assisted setting change. A part of
+// the context is added here, not sent alone.
 export interface IWildfireAiContext {
   context: JsonObject;
   // The run's state, sent only on a run-change push, since the host keeps the latest.

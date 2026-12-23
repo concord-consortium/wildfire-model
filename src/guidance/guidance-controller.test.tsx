@@ -512,10 +512,11 @@ describe("GuidanceController", () => {
       expect(waitingReports()).toHaveLength(1);
     });
 
-    it("keeps waiting while an applied change waits for the model", () => {
+    it("keeps waiting while an applied change waits for the model", async () => {
       controller.showStep(step());
-      actions.applying = true;
       closeConfirmation();
+      await Promise.resolve();
+      actions.applying = true;
       jest.runAllTimers();
       expect(fake.port.createEngine).not.toHaveBeenCalled();
       actions.applying = false;

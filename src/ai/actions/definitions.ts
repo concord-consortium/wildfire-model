@@ -205,7 +205,6 @@ export const actionDefinitions: IActionDefinition[] = [
     declare: () => windDirectionParameters,
     undoable: true,
     check: setupCheck,
-    // The dial sets fractional degrees; the student reads whole ones.
     current: ({ simulation }) => wholeDegrees(simulation.wind.direction),
     plan: ({ simulation }, { value }) =>
       setupPlan(simulation, { ...captureRunSetup(simulation), windDirection: value as number }),

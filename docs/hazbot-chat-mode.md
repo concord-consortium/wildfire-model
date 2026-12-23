@@ -54,7 +54,7 @@ The messages are the interactive API's own, from `@concord-consortium/lara-inter
 
 ## Out of scope
 
-Typed questions to Hazbot, streamed or several replies per turn, replies sent to the chat panel (`replyTo: "chat"`), declaring actions, rich text beyond bold, and images in the bubble.
+Typed questions to Hazbot, streamed or several replies per turn, replies sent to the chat panel (`replyTo: "chat"`), actions in Hazbot's bubble, rich text beyond bold, and images in the bubble.
 
 ## Testing
 
