@@ -148,6 +148,38 @@ describe("SettingActions", () => {
     expect(logged("AssistedChange")).toHaveLength(1);
   });
 
+  it("answers a request for the whole degrees a dial-set direction reads as without asking", async () => {
+    const stores = await createStores();
+    const actions = new SettingActions(stores);
+    stores.simulation.setWindDirection(89.7);
+    expect(await actions.run("wind-direction", { value: 90 }, { source: "tutor" })).toEqual({ status: "applied", changes: [] });
+    expect(actions.confirmation).toBeNull();
+    expect(eventNames()).toEqual(["AssistedChange"]);
+  });
+
+  it("reports applying while an applied change waits for the model", async () => {
+    const stores = await createStores();
+    const actions = new SettingActions(stores);
+    const definition = actionDefinitions.find(d => d.name === "wind-speed");
+    if (!definition) throw new Error("no wind-speed");
+    let ready: () => void = () => undefined;
+    const spy = jest.spyOn(definition, "plan").mockReturnValue({
+      changes: [{ field: "windSpeed", from: 0, to: 20 }], apply: () => new Promise<void>(resolve => { ready = resolve; }),
+    });
+    try {
+      const result = actions.run("wind-speed", { value: 20 }, { source: "tutor" });
+      await until(() => actions.confirmation !== null);
+      actions.respond("apply");
+      await until(() => actions.applying);
+      expect(actions.confirmation).toBeNull();
+      ready();
+      expect(await result).toMatchObject({ status: "applied" });
+      expect(actions.applying).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("asks one confirmation at a time, closing one whose conditions end", async () => {
     const stores = await createStores();
     const actions = new SettingActions(stores);

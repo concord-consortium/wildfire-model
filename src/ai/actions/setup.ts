@@ -8,6 +8,9 @@ import type { IActionChange } from "./types";
 
 type ZoneSetup = IRunSetup["zones"][number];
 
+// The dial sets fractional degrees; the student and the tutor read whole ones.
+export const wholeDegrees = (direction: number) => Math.round(direction) % 360;
+
 // MPH as the wind control shows it, rounded so a float product of windScaleFactor compares equal.
 export const windMph = (simulation: SimulationModel, speed: number) =>
   Math.round(speed / simulation.config.windScaleFactor * 10) / 10;
@@ -22,7 +25,7 @@ export const setupChanges = (simulation: SimulationModel, before: IRunSetup, aft
     if (from !== to) changes.push({ field, from, to });
   };
   add("windSpeed", windMph(simulation, before.windSpeed), windMph(simulation, after.windSpeed));
-  add("windDirection", before.windDirection, after.windDirection);
+  add("windDirection", wholeDegrees(before.windDirection), wholeDegrees(after.windDirection));
   add("zoneCount", before.zones.length, after.zones.length);
   after.zones.forEach((zone, i) => {
     const old = before.zones[i];
@@ -42,7 +45,7 @@ const logSetupEvents = (simulation: SimulationModel, before: IRunSetup, after: I
   if (windMph(simulation, before.windSpeed) !== windMph(simulation, after.windSpeed)) {
     log("WindUpdated", { speed: windMph(simulation, after.windSpeed), ...extra });
   }
-  if (before.windDirection !== after.windDirection) {
+  if (wholeDegrees(before.windDirection) !== wholeDegrees(after.windDirection)) {
     log("WindUpdated", { angle: after.windDirection, direction: degToCompass(after.windDirection), ...extra });
   }
   let shown: ZoneSetup[] = before.zones;

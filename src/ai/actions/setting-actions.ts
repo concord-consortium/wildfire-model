@@ -29,6 +29,8 @@ type Answer = "apply" | "decline" | "canceled" | { refused: RefusalReason };
 // caller. One request is handled at a time, in arrival order.
 export class SettingActions {
   @observable.ref public confirmation: IConfirmation | null = null;
+  // True while an applied change waits for the model, before the next request in the queue can open its confirmation.
+  @observable public applying = false;
   private answer: ((answer: Answer) => void) | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private count = 0;
@@ -106,7 +108,12 @@ export class SettingActions {
         if (typeof plan === "string") return refused(plan);
         const fields = { assisted: true, changeId };
         this.disarmTools(name, fields);
-        await plan.apply(fields);
+        this.setApplying(true);
+        try {
+          await plan.apply(fields);
+        } finally {
+          this.setApplying(false);
+        }
         return finish({ status: "applied", changes: plan.changes });
       } catch (e) {
         return finish({ status: "failed", reason: e instanceof Error ? e.message : String(e) });
@@ -114,6 +121,10 @@ export class SettingActions {
     });
     this.queue = turn;
     return turn;
+  }
+
+  @action private setApplying(applying: boolean) {
+    this.applying = applying;
   }
 
   private definition(name: string): IActionDefinition | undefined {

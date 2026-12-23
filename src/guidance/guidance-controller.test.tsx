@@ -415,11 +415,11 @@ describe("GuidanceController", () => {
   });
 
   describe("behind a setting-change confirmation", () => {
-    let actions: { confirmation: object | null };
+    let actions: { confirmation: object | null; applying: boolean };
 
     beforeEach(() => {
       jest.useFakeTimers();
-      actions = observable({ confirmation: { action: "wind-speed" } as object | null });
+      actions = observable({ confirmation: { action: "wind-speed" } as object | null, applying: false });
       setSettingActions(actions as unknown as SettingActions);
       controller.start();
     });
@@ -507,6 +507,18 @@ describe("GuidanceController", () => {
       jest.runAllTimers();
       expect(fake.port.createEngine).not.toHaveBeenCalled();
       stores.ui.showHazbotFeedback = false;
+      jest.runAllTimers();
+      expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
+      expect(waitingReports()).toHaveLength(1);
+    });
+
+    it("keeps waiting while an applied change waits for the model", () => {
+      controller.showStep(step());
+      actions.applying = true;
+      closeConfirmation();
+      jest.runAllTimers();
+      expect(fake.port.createEngine).not.toHaveBeenCalled();
+      actions.applying = false;
       jest.runAllTimers();
       expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
       expect(waitingReports()).toHaveLength(1);

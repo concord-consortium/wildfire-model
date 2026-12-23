@@ -4,6 +4,7 @@ describe("compassText", () => {
   it("names whole degrees", () => {
     expect(compassText(133.66)).toBe("from SE (134°)");
     expect(compassText(0)).toBe("from N (0°)");
+    expect(compassText(359.6)).toBe("from N (0°)");
   });
 });
 

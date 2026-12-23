@@ -136,7 +136,8 @@ export class GuidanceController {
   }
 
   private confirmationOpen() {
-    return !!getSettingActions()?.confirmation;
+    const actions = getSettingActions();
+    return !!actions?.confirmation || !!actions?.applying;
   }
 
   // Shows the waiting step, checked again as if it had just arrived. If what held it is up again by the time the

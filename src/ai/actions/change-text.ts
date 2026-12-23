@@ -1,9 +1,9 @@
 import { degToCompass } from "../../components/wind-dial";
 import type { IActionChange } from "./types";
+import { wholeDegrees } from "./setup";
 
-// The dial sets fractional degrees; the student reads whole ones.
 export const compassText = (degrees: number) => {
-  const deg = Math.round(degrees);
+  const deg = wholeDegrees(degrees);
   return `from ${degToCompass(deg)} (${deg}°)`;
 };
 

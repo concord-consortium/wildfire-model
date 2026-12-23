@@ -54,7 +54,7 @@ describe("AssistConfirmation", () => {
     expect(await spark).toEqual({ status: "declined" });
   });
 
-  it("declines on Escape and on the Close button", async () => {
+  it("declines on Escape, on the Close button and on a click outside", async () => {
     const { actions } = await createActions();
     const first = actions.run("wind-speed", { value: 20 }, { source: "tutor" });
     await screen.findByRole("dialog");
@@ -65,6 +65,12 @@ describe("AssistConfirmation", () => {
     await waitFor(() => expect(actions.confirmation).not.toBeNull());
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(await second).toEqual({ status: "declined" });
+
+    const third = actions.run("wind-speed", { value: 20 }, { source: "tutor" });
+    await waitFor(() => expect(actions.confirmation).not.toBeNull());
+    const [, container] = screen.getAllByRole("presentation");
+    await userEvent.click(container);
+    expect(await third).toEqual({ status: "declined" });
   });
 
   it("closes, refused, when the model turns read-only", async () => {

@@ -2,7 +2,7 @@ import { reaction } from "mobx";
 import type { IAiRunState } from "@concord-consortium/lara-interactive-api";
 import type { SimulationModel } from "./models/simulation";
 
-export type RunPhase = IAiRunState["state"];
+type RunPhase = IAiRunState["state"];
 
 export const runPhase = (simulation: SimulationModel): RunPhase =>
   !simulation.simulationStarted ? "idle"

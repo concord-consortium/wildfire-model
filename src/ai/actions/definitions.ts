@@ -7,7 +7,7 @@ import { changeSpeed, restartRun, startOrPause } from "../../models/run-controls
 import { captureRunSetup, IRunSetup } from "../../models/run-setup";
 import { log } from "../../log";
 import { IObjectSchema, ValueSchema } from "./schema";
-import { applySetup, setupChanges, windMph } from "./setup";
+import { applySetup, setupChanges, wholeDegrees, windMph } from "./setup";
 import { zoneBounds, zonePoint } from "./zone-geometry";
 import { runPhase } from "../../run-state";
 import type { IActionChange, RefusalReason } from "./types";
@@ -206,7 +206,7 @@ export const actionDefinitions: IActionDefinition[] = [
     undoable: true,
     check: setupCheck,
     // The dial sets fractional degrees; the student reads whole ones.
-    current: ({ simulation }) => Math.round(simulation.wind.direction) % 360,
+    current: ({ simulation }) => wholeDegrees(simulation.wind.direction),
     plan: ({ simulation }, { value }) =>
       setupPlan(simulation, { ...captureRunSetup(simulation), windDirection: value as number }),
   },
