@@ -6,6 +6,8 @@
 
 .title {
   margin: 0;
+  // Clears the Close button when the content is narrower than the title.
+  padding-right: 24px;
   font-size: 1.2em;
   font-weight: 700;
 }
