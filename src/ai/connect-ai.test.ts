@@ -9,7 +9,7 @@ import { SettingActions } from "./actions/setting-actions";
 import { setSettingActions } from "./actions/instance";
 import { buildWildfireAiContext, pushWildfireAiContext } from "../ai-context";
 import { startRunTracker } from "../run-state";
-import { connectAiConversation } from "./connect-ai";
+import { connectAiConversation, MAX_LABEL_LENGTH } from "./connect-ai";
 
 jest.mock("@concord-consortium/lara-interactive-api", () => ({
   setAiActions: jest.fn(), setAiActionHandler: jest.fn(), setAiContext: jest.fn(),
@@ -84,6 +84,11 @@ describe("connectAiConversation", () => {
     await handler({ name: "speed", parameters: { value: "2x" }, label: "  " }, cancellation);
     await handler({ name: "speed", parameters: { value: "2x" }, label: 7 }, cancellation);
     run.mock.calls.slice(-2).forEach(([, , options]) => expect(options).not.toHaveProperty("label"));
+
+    await handler({ name: "speed", parameters: { value: "2x" }, label: "x".repeat(MAX_LABEL_LENGTH) }, cancellation);
+    expect(run.mock.lastCall?.[2].label).toBe("x".repeat(MAX_LABEL_LENGTH));
+    await handler({ name: "speed", parameters: { value: "2x" }, label: "y".repeat(MAX_LABEL_LENGTH + 1) }, cancellation);
+    expect(run.mock.lastCall?.[2].label).toBe(`${"y".repeat(MAX_LABEL_LENGTH - 1)}…`);
   });
 
   it("pushes the context, without a run, after each outcome", async () => {

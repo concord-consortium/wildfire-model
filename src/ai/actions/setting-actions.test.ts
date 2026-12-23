@@ -325,10 +325,13 @@ describe("SettingActions", () => {
       });
     });
 
-    it("answers applied with no changes, and the confirmation's id, when the model already holds the change", async () => {
-      expect(await withPlan(() => ({ changes: [], apply: () => undefined })))
-        .toEqual({ status: "applied", changes: [], changeId, confirmationId: confirmationId() });
-    });
+    it("answers applied with each shown field unchanged, and the confirmation's id, when the model already holds it",
+      async () => {
+        expect(await withPlan(() => ({ changes: [], apply: () => undefined }))).toEqual({
+          status: "applied", changes: [{ field: "windSpeed", from: 20, to: 20 }], changeId, confirmationId: confirmationId(),
+        });
+        expect(Object.keys(logged("AssistedChange")[0]).some(key => key.endsWith("From"))).toBe(false);
+      });
   });
 
   it("gives no confirmation id to a request answered without showing it", async () => {
@@ -391,7 +394,7 @@ describe("SettingActions", () => {
     });
     try {
       expect(await actions.run("wind-speed", { value: 20 }, { source: "test", confirm: "apply" }))
-        .toEqual({ status: "failed", reason: "boom", changeId });
+        .toEqual({ status: "failed", reason: "boom", changes: [{ field: "windSpeed", from: 0, to: 20 }], changeId });
       expect(logged("AssistedChange")[0]).toMatchObject({ status: "failed", reason: "boom" });
     } finally {
       spy.mockRestore();

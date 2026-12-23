@@ -81,15 +81,17 @@ describe("AssistConfirmation", () => {
     expect(await result).toMatchObject({ status: "refused", reason: "readOnly" });
   });
 
-  it("asks the tutor's label as its question, and the default question without one", async () => {
+  it("keeps its title and asks the tutor's label under it, with no question line without one", async () => {
     const { actions } = await createActions();
     const labeled = actions.run("wind-speed", { value: 20 }, { source: "tutor", label: "Try a stronger wind?" });
-    expect(await screen.findByRole("dialog", { name: "Try a stronger wind?" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Your tutor suggests a change" })).toBeInTheDocument();
+    expect(screen.getByTestId("assist-question")).toHaveTextContent("Try a stronger wind?");
     await userEvent.click(screen.getByTestId("assist-decline"));
     await labeled;
 
     const plain = actions.run("wind-speed", { value: 20 }, { source: "tutor" });
-    expect(await screen.findByRole("dialog", { name: "Your tutor suggests a change" })).toBeInTheDocument();
+    await waitFor(() => expect(actions.confirmation).not.toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("assist-question")).not.toBeInTheDocument());
     await userEvent.click(screen.getByTestId("assist-decline"));
     await plain;
   });

@@ -32,7 +32,7 @@ export interface IRunOptions {
   source: ActionSource;
   confirm?: ConfirmMode;
   turnId?: string;
-  // The tutor's question for the confirmation, in place of the default title.
+  // The tutor's question, shown under the confirmation's title.
   label?: string;
   cancellation?: IActionCancellation;
 }

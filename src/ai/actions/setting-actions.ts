@@ -86,7 +86,7 @@ export class SettingActions {
     let shown: IActionChange[] | undefined;
     const finish = (result: Omit<IActionResult, "changeId">, status: string = result.status) => {
       const changes = result.changes ?? [];
-      const reversible = status === "applied" && !!definition?.undoable;
+      const reversible = status === "applied" && !!definition?.undoable && changes.some(c => c.from !== c.to);
       log("AssistedChange", {
         changeId, ...(confirmationId ? { confirmationId } : {}), action: name,
         parameters: declaredParameters(definition?.parameters ?? noParameters, parameters),
@@ -128,8 +128,10 @@ export class SettingActions {
           plan = definition.plan(this.stores, valid);
           if (typeof plan === "string") return refused(plan);
           if (sameChanges(plan.changes, shown)) break;
-          // The model already holds what was asked: nothing is applied, so the result lists no changes.
-          if (plan.changes.length === 0) return finish({ status: "applied", changes: [] });
+          // The model already holds what was asked: each shown field is listed with the value it holds, unchanged.
+          if (plan.changes.length === 0) {
+            return finish({ status: "applied", changes: shown.map(({ field, to }) => ({ field, from: to, to })) });
+          }
         }
         const fields = { assisted: true, changeId };
         this.disarmTools(name, fields);
@@ -141,7 +143,8 @@ export class SettingActions {
         }
         return finish({ status: "applied", changes: plan.changes });
       } catch (e) {
-        return finish({ status: "failed", reason: e instanceof Error ? e.message : String(e) });
+        const reason = e instanceof Error ? e.message : String(e);
+        return finish({ status: "failed", reason, ...(shown ? { changes: shown } : {}) });
       } finally {
         this.pending--;
       }
