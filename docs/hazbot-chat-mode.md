@@ -31,7 +31,7 @@ The messages are the interactive API's own, from `@concord-consortium/lara-inter
 
 ## Declaring support
 
-- Wildfire sends one `supportedFeatures` message holding every feature, built in one place (`interactive-state.ts`): the Activity Player reads each message whole, so a later message without a flag would withdraw it. It holds `questionGating`, and `aiConversation: true` when the host offers `hostFeatures.aiConversation`, `hazbotMode` is `chat` and the Hazbot button is available. Declaring `aiConversation` lets the host ask for context on typed chat turns, so it stays off in rules mode, where it would change what the tutor sees on rules-mode pages.
+- Wildfire sends one `supportedFeatures` message holding every feature, built in one place (`interactive-state.ts`): the Activity Player reads each message whole, so a later message without a flag would withdraw it. It holds `questionGating` when the Hazbot button is available in runtime mode; `aiConversation: true` when the host offers `hostFeatures.aiConversation`, `hazbotMode` is `chat` and the Hazbot button is available; and `guidance: true` when the host offers `hostFeatures.guidance`. Guidance is declared in report mode too, where the message holds only that flag. When no flag applies, no message is sent. Declaring `aiConversation` lets the host ask for context on typed chat turns, so it stays off in rules mode, where it would change what the tutor sees on rules-mode pages.
 - Run state is pushed in both modes, in runtime mode only: the host guide asks it of any interactive with simulation runs, and a push needs no declaration.
 
 ## The code
@@ -39,7 +39,7 @@ The messages are the interactive API's own, from `@concord-consortium/lara-inter
 - `src/ai/` is reusable by any help button and has no Hazbot, rule-set, coach-marks or tutor dependency. `requestAiTurn` (`ai-turn.ts`) starts a turn and waits for it, folding every failure into one fallback outcome, behind a small port (`IAiTurnPort`) that tests use to stand in for the host without mocking the package. `useAiHelpTurn` starts one turn each time a button opens, reports it as pending, reply or fallback, and abandons it on close; the button draws the state and shows its own help on a fallback.
 - `useHazbotChat` (`src/components/use-hazbot-chat.ts`) is Hazbot's use of that hook: the bubble, the context and the chat events. It sits beside `HazbotButton`, whose rules effect runs only while Hazbot is open and showing rules.
 - The helpers both bubbles read are shared: `hazbot-feedback.ts` (`parseFeedback`, `readCategories`, kept out of the component so building context does not pull in React, MUI and coach marks), `coach-mark-style.ts` and `hazbot-avatar.ts`.
-- `hazbot-button.scss` adds one global rule on the coach-mark description: `white-space: pre-line`, `max-height: 40vh` and vertical scrolling. At the 855 embeds' native size (576 by 435) the capped bubble shows about seven lines between the top of the frame and the robot. The rule is global because the guidance steps in WM-73 need it too, and it changes nothing the rules show, whose text has no line breaks.
+- `hazbot-button.scss` adds one global rule on the coach-mark description: `white-space: pre-line`, `max-height: 40vh` and vertical scrolling. At the 855 embeds' native size (576 by 435) the capped bubble shows about seven lines between the top of the frame and the robot. The rule is global because guidance steps (`src/guidance/`) need it too, and it changes nothing the rules show, whose text has no line breaks.
 - Coach marks escapes HTML in the description and renders only bold markers as `<strong>`, so a reply cannot inject markup. It also renders `__text__` as bold, which the host guide does not define; a reply with double underscores would show bold.
 
 ## Logging
@@ -48,7 +48,7 @@ The messages are the interactive API's own, from `@concord-consortium/lara-inter
 
 ## With other stories
 
-- **WM-73** (guidance targets) adds `guidance` to the same features message. A guidance step that arrives while Hazbot shows the chat bubble reports `waiting` and shows once Hazbot closes, so the student reads the reply (or the fallback) before a highlight it carries.
+- **WM-73** (guidance targets) declares `guidance` in the same features message. A guidance step that arrives while Hazbot shows the chat bubble reports `waiting`, is checked again once Hazbot closes and is shown if it still can be, so the student reads the reply (or the fallback) before a highlight it carries.
 - **WM-74** (setting changes) adds the simulation's part to the context builder and reads `run` there. Its confirmations are in its own dialog, not Hazbot's bubble.
 
 ## Out of scope

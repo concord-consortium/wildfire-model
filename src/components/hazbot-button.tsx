@@ -10,7 +10,9 @@ import { tourData } from "../hazbot/wildfire/tour-data.generated";
 import { TourContext } from "../hazbot/wildfire/tour-map";
 import { dropSatisfiedLeadingSteps } from "../hazbot/wildfire/satisfied-steps";
 import { parseFeedback, readCategories } from "../hazbot/wildfire/hazbot-feedback";
-import { HAZBOT_ARROW, HAZBOT_BUBBLE_POPOVER_OFFSET } from "../hazbot/wildfire/coach-mark-style";
+import {
+  HAZBOT_ARROW, HAZBOT_BUBBLE_POPOVER_OFFSET, HAZBOT_TOUR_POPOVER_OFFSET
+} from "../hazbot/wildfire/coach-mark-style";
 import { hazbotChatMode } from "../hazbot/wildfire/hazbot-mode";
 import { onAvatarGrown } from "./hazbot-avatar";
 import { useHazbotChat } from "./use-hazbot-chat";
@@ -121,6 +123,7 @@ export const HazbotButton = observer(function HazbotButton() {
     if (!rulesOpen) { ui.hazbotTourActive = false; return; }
     if (!avatarRef.current) return;
     ui.hazbotTourActive = false; // fresh open starts in the intro (enlarged-robot) state
+    ui.hazbotReplacedByStepId = undefined;
     const engine = getAnalysisEngine();
     const { used: matched } = readCategories(engine);
     const ruleSetId = engine?.ruleSet?.id ?? null;
@@ -178,20 +181,21 @@ export const HazbotButton = observer(function HazbotButton() {
         showProgress: steps.length > 1,          // a collapsed one-step tour must not read "Step 1 of 1"
         progressText: "Step {{current}} of {{total}}",
         arrow: HAZBOT_ARROW,
-        // popoverOffset 27 (vs the intro's HAZBOT_BUBBLE_POPOVER_OFFSET) yields the Zeplin ~9px arrow-tip→button
-        // gap: coachmarks places the popover box at popoverOffset and the arrow protrudes
-        // its height (18) toward the anchor, so visible gap = popoverOffset − arrowHeight.
-        popoverOffset: 27,
+        popoverOffset: HAZBOT_TOUR_POPOVER_OFFSET,
         showButtons: ["next", "close"],
         doneBtnText: tourDoneLabel,
         nextBtnText: "Continue",                 // only rendered when a gated step's anchor is dead
         onHighlightStarted: (_el, _step, { state }) => { lastStepIndex = state.activeIndex; },
         onCancelRequested: () => {
           tourCancelled = true;
-          log("HazbotTourDismissed", {
-            ruleSetId, categoryId: matched, lastStepIndex, skippedSteps,
-            feedbackLevel: selected?.level ?? null,
-          });
+          // A guidance step that moves the setup panel can remove this tour's anchor before the effect
+          // cleanup runs; that cleanup logs the replace, so this is not the student's close.
+          if (!ui.hazbotReplacedByStepId) {
+            log("HazbotTourDismissed", {
+              ruleSetId, categoryId: matched, lastStepIndex, skippedSteps,
+              feedbackLevel: selected?.level ?? null,
+            });
+          }
           tourEngine?.destroy();
         },
         onDestroyed: () => {
@@ -258,19 +262,18 @@ export const HazbotButton = observer(function HazbotButton() {
       // resetHazbotFeedback() and the `.noHazbot` class, and the store outlives this
       // component.
       ui.hazbotTourActive = false;
-      // The `intro || tourEngine` term is not redundant with the run gate: this
-      // cleanup is registered BEFORE the popover opens (onAvatarGrown defers it to the
-      // avatar's transitionend, with a 400ms fallback), so a run started in that window
-      // would otherwise log a coach mark that was never displayed.
-      if (simulation.runInProgress && (intro || tourEngine)) {
-        log("HazbotCoachMarkHiddenByRun", {
-          ruleSetId,
-          categoryId: matched,
-          phase: tourEngine ? "tour" : "intro",
-          lastStepIndex,
-          skippedSteps,
-          feedbackLevel: selected?.level ?? null,
-        });
+      const replacedByStepId = ui.hazbotReplacedByStepId;
+      // The `intro || tourEngine` term is needed: this cleanup is registered BEFORE the
+      // popover opens (onAvatarGrown defers it to the avatar's transitionend, with a 400ms
+      // fallback), so a run or a guidance step in that window would otherwise log a coach
+      // mark that was never displayed.
+      if (intro || tourEngine) {
+        const shown = {
+          ruleSetId, categoryId: matched, phase: tourEngine ? "tour" : "intro",
+          lastStepIndex, skippedSteps, feedbackLevel: selected?.level ?? null,
+        };
+        if (replacedByStepId) log("HazbotCoachMarkReplaced", { ...shown, stepId: replacedByStepId });
+        else if (simulation.runInProgress) log("HazbotCoachMarkHiddenByRun", shown);
       }
       stopWaiting();
       intro?.destroy();

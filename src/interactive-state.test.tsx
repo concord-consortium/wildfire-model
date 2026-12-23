@@ -5,8 +5,8 @@ import { Provider } from "mobx-react";
 import { runInAction } from "mobx";
 import { Vector2 } from "three";
 import {
-  flushStateUpdates, getInitInteractiveMessage, inIframe, setAiContextHandler, setInteractiveState, setSupportedFeatures,
-  unlockQuestions
+  flushStateUpdates, getInitInteractiveMessage, inIframe, setAiContextHandler, setGuidanceTargets, setInteractiveState,
+  setSupportedFeatures, unlockQuestions
 } from "@concord-consortium/lara-interactive-api";
 import { initInteractiveState, logSimulationEnded, unlockQuestionsIfEarned } from "./interactive-state";
 import { SimulationModel } from "./models/simulation";
@@ -21,6 +21,7 @@ import { DroughtLevel, TerrainType, Vegetation } from "./types";
 import { getAnalysisEngine } from "./hazbot/wildfire";
 import { hazbotChatMode } from "./hazbot/wildfire/hazbot-mode";
 import { buildWildfireAiContext, pushWildfireAiContext } from "./ai-context";
+import { buildGuidanceTargets } from "./guidance/targets";
 
 jest.mock("@concord-consortium/lara-interactive-api", () => ({
   log: jest.fn(),
@@ -30,7 +31,13 @@ jest.mock("@concord-consortium/lara-interactive-api", () => ({
   flushStateUpdates: jest.fn(),
   setSupportedFeatures: jest.fn(),
   setAiContextHandler: jest.fn(),
-  unlockQuestions: jest.fn()
+  unlockQuestions: jest.fn(),
+  setGuidanceTargets: jest.fn(),
+  addGuidanceStepListener: jest.fn(),
+  removeGuidanceStepListener: jest.fn(),
+  addEndGuidanceStepListener: jest.fn(),
+  removeEndGuidanceStepListener: jest.fn(),
+  reportGuidanceStepStatus: jest.fn(),
 }));
 jest.mock("./hazbot/wildfire/hazbot-mode", () => ({ hazbotChatMode: jest.fn(() => false) }));
 jest.mock("./ai-context", () => ({
@@ -592,5 +599,70 @@ describe("run state", () => {
     startRun(await init("report", false));
     await Promise.resolve();
     expect(pushWildfireAiContext).not.toHaveBeenCalled();
+  });
+});
+
+describe("guidance declaration", () => {
+  const guidance = { guidance: { version: "1.0.0" } };
+  const mockSetTargets = setGuidanceTargets as jest.Mock;
+
+  const init = async (message: Record<string, unknown>, { ruleSet = true, chat = false } = {}) => {
+    (hazbotChatMode as jest.Mock).mockReturnValue(chat);
+    mockGetInit.mockResolvedValue(message);
+    if (ruleSet) withRuleSetOnce();
+    const stores = await createTestStores();
+    await initInteractiveState(stores);
+    return stores;
+  };
+
+  afterEach(() => (hazbotChatMode as jest.Mock).mockReturnValue(false));
+
+  it("sends one message with questionGating and guidance at runtime, and declares the targets", async () => {
+    const stores = await init({ mode: "runtime", hostFeatures: guidance });
+    expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true, guidance: true }]]);
+    expect(mockSetTargets.mock.calls).toEqual([[buildGuidanceTargets(stores)]]);
+  });
+
+  it("keeps chat mode's flag and context handler beside guidance", async () => {
+    await init({ mode: "runtime", hostFeatures: { ...guidance, aiConversation: { version: "1.0.0" } } }, { chat: true });
+    expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true, aiConversation: true, guidance: true }]]);
+    expect(setAiContextHandler as jest.Mock).toHaveBeenCalledTimes(1);
+  });
+
+  it("declares no guidance and no targets to a host that offers none", async () => {
+    await init({ mode: "runtime", hostFeatures: {} });
+    expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true }]]);
+    expect(mockSetTargets).not.toHaveBeenCalled();
+  });
+
+  it("declares only guidance without the Hazbot button", async () => {
+    const stores = await init({ mode: "runtime", hostFeatures: guidance }, { ruleSet: false });
+    expect(mockSetFeatures.mock.calls).toEqual([[{ guidance: true }]]);
+    expect(stores.ui.questionGatingDeclared).toBe(false);
+  });
+
+  it("declares only guidance in a report with no saved run, already read-only when the targets go out", async () => {
+    let readOnlyAtTargets: boolean | undefined;
+    const stores = await createTestStores();
+    mockSetTargets.mockImplementationOnce(() => { readOnlyAtTargets = stores.ui.readOnly; });
+    mockGetInit.mockResolvedValue({ mode: "report", hostFeatures: guidance });
+    withRuleSetOnce();
+    await initInteractiveState(stores);
+    expect(mockSetFeatures.mock.calls).toEqual([[{ guidance: true }]]);
+    expect(mockSetTargets).toHaveBeenCalledTimes(1);
+    expect(readOnlyAtTargets).toBe(true);
+  });
+
+  it("declares nothing standalone", async () => {
+    mockInIframe.mockReturnValue(false);
+    await initInteractiveState(await createTestStores());
+    expect(mockSetFeatures).not.toHaveBeenCalled();
+    expect(mockSetTargets).not.toHaveBeenCalled();
+  });
+
+  it("declares nothing in authoring mode", async () => {
+    await init({ mode: "authoring", hostFeatures: guidance });
+    expect(mockSetFeatures).not.toHaveBeenCalled();
+    expect(mockSetTargets).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import { observer } from "mobx-react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IBaseProps } from "./base";
 import { Button } from "@mui/material";
 import { renderZones } from "./zone-selector";
@@ -18,12 +18,13 @@ import { ISetupSnapshot, captureSimulationSnapshot, setupSnapshotDiffers } from 
 
 import css from "./terrain-panel.scss";
 import { Zone } from "../models/zone";
+import {
+  firstTerrainPanelStep, shownTerrainPanelStep, TerrainPanelStep, TerrainPanelStepValue, terrainPanelStepNames
+} from "../models/terrain-panel-steps";
 
 const cssClasses = [css.zone1, css.zone2, css.zone3];
 
 const panelClasses = [css.panel0, css.panel1, css.panel2];
-const panelNames = ["zones", "conditions", "wind"];
-const WIND_PANEL = 2;
 const panelInstructions = [
   <>Select the <b>number of zones</b> in your model</>,
   <>Adjust conditions in <b>each zone</b></>,
@@ -34,9 +35,8 @@ interface IProps extends IBaseProps { }
 
 export const TerrainPanel: React.FC<IProps> = observer(function WrappedComponent() {
   const { ui, simulation, simulation: { config } } = useStores();
-  // If zones.length is undefined, user might pick it in the first panel.
-  const firstPanel = config.zonesCount === undefined ? 0 : 1;
-  const [currentPanel, setCurrentPanel] = useState(firstPanel);
+  const firstPanel = firstTerrainPanelStep(config);
+  const currentPanel = shownTerrainPanelStep(ui.terrainPanelStep, config);
   const [zonesCount, setZonesCount] = useState<2 | 3>(simulation.zonesCount);
   const [zones, setZones] = useState<Zone[]>(simulation.zones.map(z => z.clone()));
   const [windSpeed, setWindSpeed] = useState<number>(simulation.wind.speed);
@@ -52,7 +52,7 @@ export const TerrainPanel: React.FC<IProps> = observer(function WrappedComponent
   useEffect(() => {
     // Reset internal state when terrain UI is closed
     if (!ui.showTerrainUI) {
-      setCurrentPanel(firstPanel);
+      ui.terrainPanelStep = firstPanel;
       maxPanelRef.current = firstPanel;
       setZonesCount(simulation.zonesCount);
       setZones(simulation.zones.map(z => z.clone()));
@@ -60,7 +60,15 @@ export const TerrainPanel: React.FC<IProps> = observer(function WrappedComponent
       setWindDirection(simulation.wind.direction);
       setSelectedZone(0);
     }
-  }, [firstPanel, setSelectedZone, simulation.wind, simulation.zones, simulation.zones.length, simulation.zonesCount, ui.showTerrainUI]);
+  }, [firstPanel, setSelectedZone, simulation.wind, simulation.zones, simulation.zones.length, simulation.zonesCount, ui, ui.showTerrainUI]);
+
+  // The furthest step shown this visit, however the panel got there.
+  useEffect(() => {
+    if (ui.showTerrainUI) maxPanelRef.current = Math.max(maxPanelRef.current, currentPanel);
+  }, [ui.showTerrainUI, currentPanel]);
+
+  const zonesCountPending = ui.showTerrainUI && zonesCount !== zones.length;
+  useLayoutEffect(() => { ui.terrainZonesCountPending = zonesCountPending; }, [ui, zonesCountPending]);
 
   useEffect(() => {
     // Capture snapshot when the wizard opens. Polarity opposite the close-time
@@ -95,8 +103,8 @@ export const TerrainPanel: React.FC<IProps> = observer(function WrappedComponent
     log("TerrainPanelClosed", {
       reason: "cancel",
       changed,
-      panel: panelNames[currentPanel],
-      reachedWind: maxPanelRef.current >= WIND_PANEL
+      panel: terrainPanelStepNames[currentPanel],
+      reachedWind: maxPanelRef.current >= TerrainPanelStep.Wind
     });
   };
 
@@ -134,19 +142,16 @@ export const TerrainPanel: React.FC<IProps> = observer(function WrappedComponent
   };
 
   const showNextPanel = () => {
-    if (currentPanel === 0) {
+    if (currentPanel === TerrainPanelStep.Zones) {
       // Delay zones count change until user clicks "Next" button, as it might lead to some unavoidable user setup loss.
       applyZonesCountChange();
     }
-    setCurrentPanel(val => {
-      maxPanelRef.current = Math.max(maxPanelRef.current, val + 1);
-      return val + 1;
-    });
+    ui.terrainPanelStep = (currentPanel + 1) as TerrainPanelStepValue;
     log("TerrainPanelNextButtonClicked");
   };
 
   const showPreviousPanel = () => {
-    setCurrentPanel(val => val - 1);
+    ui.terrainPanelStep = (currentPanel - 1) as TerrainPanelStepValue;
     log("TerrainPanelPreviousButtonClicked");
   };
 
@@ -256,11 +261,11 @@ export const TerrainPanel: React.FC<IProps> = observer(function WrappedComponent
         >
           <div className={css.header} data-testid="terrain-header"><span>Setup</span></div>
           <div className={css.instructions}>
-            <span className={css.setupStepIcon}>{firstPanel === 0 ? currentPanel + 1 : currentPanel}</span>
+            <span className={css.setupStepIcon}>{firstPanel === TerrainPanelStep.Zones ? currentPanel + 1 : currentPanel}</span>
             <span className={css.instructionsText}>{ panelInstructions[currentPanel] }</span>
           </div>
           {
-            currentPanel === 0 &&
+            currentPanel === TerrainPanelStep.Zones &&
             <div className={css.panel}>
               <ZonesCountSelector zonesCount={zonesCount} onChange={handleZonesCountChange} />
               <div className={css.buttonContainer}>
@@ -272,13 +277,13 @@ export const TerrainPanel: React.FC<IProps> = observer(function WrappedComponent
             </div>
           }
           {
-            currentPanel !== 0 &&
+            currentPanel !== TerrainPanelStep.Zones &&
             <div className={css.zones}>
             {
               renderZones({
                 zones,
                 selectedZone,
-                readonly: currentPanel === WIND_PANEL,
+                readonly: currentPanel === TerrainPanelStep.Wind,
                 zonesCount: zones.length,
                 showVegetationKey: ui.showVegetationKey,
                 glyphContrast: config.terrainGlyphContrast,
@@ -288,7 +293,7 @@ export const TerrainPanel: React.FC<IProps> = observer(function WrappedComponent
             </div>
           }
           {
-            currentPanel === 1 &&
+            currentPanel === TerrainPanelStep.Conditions &&
             <div className={css.panel}>
               <div className={css.terrainSelector}>
                 {zones.length > 2 &&
@@ -323,7 +328,7 @@ export const TerrainPanel: React.FC<IProps> = observer(function WrappedComponent
               <div className={css.buttonContainer}>
                 {renderCancelButton()}
                 {
-                  firstPanel === 0 &&
+                  firstPanel === TerrainPanelStep.Zones &&
                   <Button className={css.continueButton} onClick={showPreviousPanel}>
                     Previous
                   </Button>
@@ -335,7 +340,7 @@ export const TerrainPanel: React.FC<IProps> = observer(function WrappedComponent
             </div>
           }
           {
-            currentPanel === WIND_PANEL &&
+            currentPanel === TerrainPanelStep.Wind &&
             <div className={css.panel}>
               <div className={css.terrainSelector}>
                 <div className={css.terrainTypeLabels}>{renderZoneTerrainTypeLabels()}</div>

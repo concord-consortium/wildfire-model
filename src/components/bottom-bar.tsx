@@ -32,6 +32,7 @@ import { hazbotAvailable } from "../hazbot/wildfire/hazbot-available";
 import { HazbotButton } from "./hazbot-button";
 import { cancelFireLinePlacement } from "../models/fire-line-placement";
 import { SpeedControl } from "./speed-control";
+import { bottomBarLabels } from "./bottom-bar-labels";
 
 import css from "./bottom-bar.scss";
 
@@ -162,7 +163,7 @@ export class BottomBar extends BaseComponent<IProps, IState> {
               disabled={ui.readOnly || !simulation.reloadEnabled || ui.showTerrainUI}
               disableRipple={true}
             >
-              <span><ClearAllIcon/><span className={css.playbackButtonLabel}>Clear All</span></span>
+              <span><ClearAllIcon/><span className={css.playbackButtonLabel}>{bottomBarLabels.clearAll}</span></span>
             </Button>
           </div>
           <div className={`${css.widgetGroup} ${css.terrainButton}`}>
@@ -171,7 +172,7 @@ export class BottomBar extends BaseComponent<IProps, IState> {
               highlightIcon={simulation.zonesCount < 3 ? <TerrainHighlightIcon /> : <TerrainThreeHighlightIcon />}
               disabled={ui.readOnly || !simulation.setupEnabled}
               selected={ui.showTerrainUI}
-              buttonText="Setup"
+              buttonText={bottomBarLabels.setup}
               dataTest="terrain-button"
               onClick={this.handleTerrain}
             />
@@ -185,7 +186,7 @@ export class BottomBar extends BaseComponent<IProps, IState> {
               icon={<SparkIcon />}
               highlightIcon={<SparkHighlight />}
               disabled={!this.sparkEnabled}
-              buttonText="Spark"
+              buttonText={bottomBarLabels.spark}
               dataTest="spark-button"
               onClick={this.placeSpark}
             />
@@ -198,7 +199,7 @@ export class BottomBar extends BaseComponent<IProps, IState> {
               disabled={ui.readOnly || !simulation.restartEnabled}
               disableRipple={true}
             >
-              <span><RestartIcon/><span className={css.playbackButtonLabel}>Restart</span></span>
+              <span><RestartIcon/><span className={css.playbackButtonLabel}>{bottomBarLabels.restart}</span></span>
             </Button>
           </div>
           <div className={`${css.widgetGroup} ${css.startButton}`}>
@@ -210,8 +211,8 @@ export class BottomBar extends BaseComponent<IProps, IState> {
               disableRipple={true}
             >
               { simulation.simulationRunning
-                ? <span><PauseIcon/><span className={css.playbackButtonLabel}>Pause</span></span>
-                : <span><StartIcon /><span className={css.playbackButtonLabel}>Start</span></span> }
+                ? <span><PauseIcon/><span className={css.playbackButtonLabel}>{bottomBarLabels.pause}</span></span>
+                : <span><StartIcon /><span className={css.playbackButtonLabel}>{bottomBarLabels.start}</span></span> }
             </Button>
           </div>
           <div className={
@@ -226,7 +227,7 @@ export class BottomBar extends BaseComponent<IProps, IState> {
               highlightIcon={<FireLineHighlightIcon />}
               disabled={!this.fireLineEnabled}
               selected={ui.interaction === Interaction.DrawFireLine}
-              buttonText="Fireline"
+              buttonText={bottomBarLabels.fireline}
               dataTest="fireline-button"
               onClick={this.handleFireLine}
             />
@@ -236,7 +237,7 @@ export class BottomBar extends BaseComponent<IProps, IState> {
               icon={<HelitackIcon />}
               highlightIcon={<HelitackHighlightIcon />}
               disabled={!this.helitackEnabled}
-              buttonText="Helitack"
+              buttonText={bottomBarLabels.helitack}
               dataTest="helitack-button"
               onClick={this.handleHelitack}
             />

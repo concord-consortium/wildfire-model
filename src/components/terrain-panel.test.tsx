@@ -7,6 +7,7 @@ import { TerrainPanel } from "./terrain-panel";
 import { Vegetation, TerrainType, DroughtLevel } from "../types";
 import { Zone } from "../models/zone";
 import { RELEASE_PUBLIC_PATH, usePublicPath } from "../public-url-test-helpers";
+import { TerrainPanelStep } from "../models/terrain-panel-steps";
 
 const mockLog = jest.fn();
 jest.mock("../log", () => ({
@@ -712,5 +713,101 @@ describe("setupChanged", () => {
     act(() => { stores.ui.showTerrainUI = true; });
     await userEvent.click(screen.getByTestId("terrain-cancel"));
     expect(cancelPayload()).toMatchObject({ panel: "conditions", reachedWind: false });
+  });
+});
+
+describe("setup panel step held in the UI store", () => {
+  let stores = createStores();
+  beforeEach(() => {
+    stores = createStores();
+    mockLog.mockClear();
+  });
+
+  const renderPanel = () => render(
+    <Provider stores={stores}>
+      <TerrainPanel />
+    </Provider>
+  );
+
+  const pickZonesCount = (count: 2 | 3) =>
+    // eslint-disable-next-line testing-library/no-node-access
+    fireEvent.click(document.querySelector(`input[type="radio"][value="${count}"]`) as HTMLInputElement);
+
+  const zonesStepNext = () => screen.getByTestId("terrain-next");
+
+  it("opens at the step the store names", () => {
+    renderPanel();
+    act(() => stores.ui.openTerrainPanel(TerrainPanelStep.Wind));
+    expect(screen.getByTestId("terrain-wind")).toBeInTheDocument();
+    expect(screen.queryByTestId("terrain-next")).not.toBeInTheDocument();
+  });
+
+  it("shows the conditions step when the store still names the zones step the author removed", () => {
+    stores.simulation.config.zonesCount = 2;
+    stores.ui.terrainPanelStep = TerrainPanelStep.Zones;
+    stores.ui.showTerrainUI = true;
+    renderPanel();
+    expect(screen.queryByTestId("zones-count-selector")).not.toBeInTheDocument();
+    expect(screen.getByText(/each zone/)).toBeInTheDocument();
+  });
+
+  it("logs reachedWind for a panel opened straight at the wind step", async () => {
+    stores.simulation.config.zonesCount = 2;
+    renderPanel();
+    act(() => stores.ui.openTerrainPanel(TerrainPanelStep.Wind));
+    await userEvent.click(screen.getByTestId("terrain-cancel"));
+    expect(mockLog).toHaveBeenCalledWith("TerrainPanelClosed", expect.objectContaining({
+      panel: "wind", reachedWind: true
+    }));
+  });
+
+  it.each([
+    [undefined, TerrainPanelStep.Zones],
+    [2 as const, TerrainPanelStep.Conditions],
+  ])("resets the store's step to the first step on close (zonesCount %s)", async (zonesCount, first) => {
+    stores.simulation.config.zonesCount = zonesCount as any;
+    renderPanel();
+    act(() => stores.ui.openTerrainPanel(TerrainPanelStep.Wind));
+    await userEvent.click(screen.getByTestId("terrain-cancel"));
+    expect(stores.ui.terrainPanelStep).toBe(first);
+  });
+
+  describe("pending zone count", () => {
+    beforeEach(() => {
+      stores.simulation.config.zonesCount = undefined as any;
+      stores.ui.showTerrainUI = true;
+    });
+
+    it("is set when the student picks a count the model does not have", () => {
+      expect(stores.simulation.zones.length).toBe(3);
+      renderPanel();
+      expect(stores.ui.terrainZonesCountPending).toBe(false);
+      pickZonesCount(2);
+      expect(stores.ui.terrainZonesCountPending).toBe(true);
+    });
+
+    it("clears when the student picks the model's count again", () => {
+      renderPanel();
+      pickZonesCount(2);
+      pickZonesCount(3);
+      expect(stores.ui.terrainZonesCountPending).toBe(false);
+    });
+
+    it("clears when Next applies the count, which logs ZonesCountChanged once", async () => {
+      renderPanel();
+      pickZonesCount(2);
+      await userEvent.click(zonesStepNext());
+      expect(stores.ui.terrainZonesCountPending).toBe(false);
+      expect(mockLog.mock.calls.filter(c => c[0] === "ZonesCountChanged")).toEqual([
+        ["ZonesCountChanged", { count: 2 }]
+      ]);
+    });
+
+    it("clears when Cancel drops the count", async () => {
+      renderPanel();
+      pickZonesCount(2);
+      await userEvent.click(screen.getByTestId("terrain-cancel"));
+      expect(stores.ui.terrainZonesCountPending).toBe(false);
+    });
   });
 });

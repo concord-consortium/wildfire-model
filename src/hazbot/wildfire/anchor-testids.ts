@@ -1,5 +1,6 @@
 // Canonical list of `data-testid`s the Hazbot tour anchor map (tour-map.tsx) may
-// reference (WM-17). Typing the map's `testid` field as `AnchorTestId` makes a
+// reference, and the guidance targets Wildfire declares to the host
+// (src/guidance/targets.ts). Typing the map's `testid` field as `AnchorTestId` makes a
 // reference to an unlisted testid a compile error rather than a runtime risk.
 //
 // Every id here is structurally present regardless of preset/config: the seven

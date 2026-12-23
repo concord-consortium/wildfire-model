@@ -1,6 +1,6 @@
 import {
-  flushStateUpdates, getInitInteractiveMessage, inIframe, IRuntimeInitInteractive, ISupportedFeatures,
-  setAiContextHandler, setInteractiveState, setSupportedFeatures, unlockQuestions
+  flushStateUpdates, getInitInteractiveMessage, inIframe, IReportInitInteractive, IRuntimeInitInteractive,
+  ISupportedFeatures, setAiContextHandler, setInteractiveState, setSupportedFeatures, unlockQuestions
 } from "@concord-consortium/lara-interactive-api";
 import type { IStores } from "./models/stores";
 import type { UIModel } from "./models/ui";
@@ -13,6 +13,9 @@ import { buildWildfireAiContext, pushWildfireAiContext } from "./ai-context";
 import { startRunTracker } from "./run-state";
 import { hazbotChatMode } from "./hazbot/wildfire/hazbot-mode";
 import { log } from "./log";
+import { GuidanceController, hostGuidancePort } from "./guidance/guidance-controller";
+
+type InitMessage = IRuntimeInitInteractive<unknown> | IReportInitInteractive<unknown>;
 
 // Sent at once rather than after the API's debounce, so a reload or tab close cannot lose it.
 const sendState = (ui: UIModel, state: ISavedRunState) => {
@@ -24,10 +27,21 @@ const sendState = (ui: UIModel, state: ISavedRunState) => {
 // Every feature Wildfire supports, in one message: the host reads each supportedFeatures message whole,
 // so a second message without a flag would withdraw it. Without the Hazbot button nothing can unlock, so
 // the host must not be told Wildfire gates; the tutor is asked for context only in Hazbot's chat mode.
-const runtimeFeatures = (ui: UIModel, initMessage: IRuntimeInitInteractive<unknown>): ISupportedFeatures => {
-  const hazbot = hazbotAvailable(getAnalysisEngine(), ui.readOnly);
-  const aiConversation = hazbot && hazbotChatMode() && !!initMessage.hostFeatures?.aiConversation;
-  return { ...(hazbot ? { questionGating: true } : {}), ...(aiConversation ? { aiConversation: true } : {}) };
+const supportedFeatures = (ui: UIModel, { mode, hostFeatures }: InitMessage): ISupportedFeatures => {
+  const hazbot = mode === "runtime" && hazbotAvailable(getAnalysisEngine(), ui.readOnly);
+  const aiConversation = hazbot && hazbotChatMode() && !!hostFeatures?.aiConversation;
+  return {
+    ...(hazbot ? { questionGating: true } : {}),
+    ...(aiConversation ? { aiConversation: true } : {}),
+    ...(hostFeatures?.guidance ? { guidance: true } : {}),
+  };
+};
+
+const declareFeatures = (stores: IStores, initMessage: InitMessage) => {
+  const features = supportedFeatures(stores.ui, initMessage);
+  if (Object.keys(features).length > 0) setSupportedFeatures(features);
+  if (features.guidance) new GuidanceController(stores, hostGuidancePort).start();
+  return features;
 };
 
 const restoreQuestionGating = (ui: UIModel, interactiveState: unknown) => {
@@ -48,8 +62,7 @@ export const initInteractiveState = async (stores: IStores) => {
   const initMessage = await getInitInteractiveMessage<unknown>();
   if (initMessage?.mode === "runtime") {
     startRunTracker(stores.simulation, run => pushWildfireAiContext(stores, run));
-    const features = runtimeFeatures(ui, initMessage);
-    if (Object.keys(features).length > 0) setSupportedFeatures(features);
+    const features = declareFeatures(stores, initMessage);
     if (features.questionGating) restoreQuestionGating(ui, initMessage.interactiveState);
     if (features.aiConversation) {
       setAiContextHandler(() => buildWildfireAiContext(stores).context);
@@ -67,6 +80,7 @@ export const initInteractiveState = async (stores: IStores) => {
     chartStore.reset();
     simulation.restart();
   }
+  declareFeatures(stores, initMessage);
   if (!initMessage.interactiveState) return;
   await simulation.dataReadyPromise;
   const result = validateSavedState(initMessage.interactiveState, simulation);
