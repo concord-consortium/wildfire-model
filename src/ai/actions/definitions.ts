@@ -368,7 +368,8 @@ export const actionDefinitions: IActionDefinition[] = [
   {
     name: "restart",
     label: "Restart the model",
-    description: "Ends the run and returns to the setup before it, keeping zones, wind and sparks. It cannot be undone.",
+    description: "Ends the run and returns to the setup before it, keeping zones and sparks. A wind the run changed " +
+      "goes back to the one the student set. It cannot be undone.",
     parameters: noParameters,
     declare: () => noParameters,
     undoable: false,
