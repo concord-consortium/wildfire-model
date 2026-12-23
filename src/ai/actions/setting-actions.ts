@@ -1,0 +1,161 @@
+import { action, makeObservable, observable, reaction } from "mobx";
+import type { IStores } from "../../models/stores";
+import { Interaction } from "../../models/ui";
+import { cancelFireLinePlacement } from "../../models/fire-line-placement";
+import { log } from "../../log";
+import { declaredParameters, IObjectSchema, validateParameters } from "./schema";
+import { actionDefinitions, commonCheck, IActionDefinition, noParameters } from "./definitions";
+import { fromFields } from "./change-text";
+import type { IActionChange, IActionResult, IRunOptions, RefusalReason } from "./types";
+
+// The interactive API's IAiActionDeclaration, with this module's schema type for its parameters.
+export interface IActionDeclaration {
+  name: string;
+  label: string;
+  description: string;
+  parameters: IObjectSchema;
+}
+
+export interface IConfirmation {
+  changeId: string;
+  action: string;
+  changes: IActionChange[];
+  undoable: boolean;
+}
+
+type Answer = "apply" | "decline" | "canceled" | { refused: RefusalReason };
+
+// Runs Wildfire's setting actions for any caller: the tutor's requests, window.test.actions and any later
+// caller. One request is handled at a time, in arrival order.
+export class SettingActions {
+  @observable.ref public confirmation: IConfirmation | null = null;
+  private answer: ((answer: Answer) => void) | null = null;
+  private queue: Promise<unknown> = Promise.resolve();
+  private count = 0;
+  private outcomeListeners: Array<() => void> = [];
+
+  constructor(private stores: IStores) {
+    makeObservable(this);
+  }
+
+  // What the config and the current setup offer now; it reads only observable state, so a reaction can follow it.
+  public declarations(): IActionDeclaration[] {
+    const declared: IActionDeclaration[] = [];
+    actionDefinitions.forEach(({ name, label, description, declare }) => {
+      const parameters = declare(this.stores);
+      if (parameters) declared.push({ name, label, description, parameters });
+    });
+    return declared;
+  }
+
+  // Each declared setting's current value under its action's name, for the context.
+  public settingValues(): Record<string, string | number> {
+    const values: Record<string, string | number> = {};
+    actionDefinitions.forEach(({ name, declare, current }) => {
+      if (current && declare(this.stores)) values[name] = current(this.stores);
+    });
+    return values;
+  }
+
+  public onOutcome(listener: () => void) {
+    this.outcomeListeners.push(listener);
+  }
+
+  // The student's answer to the open confirmation.
+  public respond(answer: "apply" | "decline") {
+    this.answer?.(answer);
+  }
+
+  public run(name: string, parameters: unknown, options: IRunOptions): Promise<IActionResult> {
+    const changeId = `${Date.now().toString(36)}-${++this.count}`;
+    const definition = this.definition(name);
+    const finish = (result: IActionResult, status: string = result.status, changes = result.changes ?? []) => {
+      const reversible = status === "applied" && !!definition?.undoable;
+      log("AssistedChange", {
+        changeId, action: name, parameters: declaredParameters(definition?.parameters ?? noParameters, parameters),
+        source: options.source, ...(options.turnId ? { turnId: options.turnId } : {}), status,
+        ...(result.reason ? { reason: result.reason } : {}),
+        changes, ...(reversible ? fromFields(changes) : {}),
+      });
+      this.outcomeListeners.forEach(listener => listener());
+      return result;
+    };
+    const refused = (reason: RefusalReason) => finish({ status: "refused", reason });
+    const valid = definition && validateParameters(definition.parameters, parameters ?? {});
+    if (!definition || !valid) return Promise.resolve(refused("invalidParameters"));
+    const early = this.stateRefusal(name);
+    if (early) return Promise.resolve(refused(early));
+    const turn = this.queue.then(async (): Promise<IActionResult> => {
+      try {
+        if (options.cancellation?.canceled) return finish({ status: "declined" }, "canceled");
+        const now = this.stateRefusal(name);
+        if (now) return refused(now);
+        const planned = definition.plan(this.stores, valid);
+        if (typeof planned === "string") return refused(planned);
+        if (planned.changes.length === 0) return finish({ status: "applied", changes: [] });
+        const answer = await this.confirm(changeId, definition, planned.changes, options);
+        // The summary keeps what the student was shown, applied or not.
+        if (answer === "canceled") return finish({ status: "declined" }, "canceled", planned.changes);
+        if (answer === "decline") return finish({ status: "declined" }, "declined", planned.changes);
+        if (typeof answer === "object") {
+          return finish({ status: "refused", reason: answer.refused }, "refused", planned.changes);
+        }
+        const last = this.stateRefusal(name);
+        if (last) return refused(last);
+        const plan = definition.plan(this.stores, valid);
+        if (typeof plan === "string") return refused(plan);
+        const fields = { assisted: true, changeId };
+        this.disarmTools(name, fields);
+        await plan.apply(fields);
+        return finish({ status: "applied", changes: plan.changes });
+      } catch (e) {
+        return finish({ status: "failed", reason: e instanceof Error ? e.message : String(e) });
+      }
+    });
+    this.queue = turn;
+    return turn;
+  }
+
+  private definition(name: string): IActionDefinition | undefined {
+    return actionDefinitions.find(d => d.name === name);
+  }
+
+  // The rules that need no parameters: the common ones, then the action's.
+  private stateRefusal(name: string): RefusalReason | undefined {
+    return commonCheck(this.stores) ?? this.definition(name)?.check(this.stores);
+  }
+
+  // Disarms tools as the Setup and Start buttons do; a part-placed fire line was already refused as busy.
+  private disarmTools(name: string, fields: Record<string, unknown>) {
+    const { simulation, ui } = this.stores;
+    if (ui.interaction === Interaction.DrawFireLine) {
+      const reason = name === "start" ? "start" : name === "restart" ? "restart" : "toolSwitch";
+      cancelFireLinePlacement(simulation, ui, reason, fields);
+    } else if (ui.interaction === Interaction.PlaceSpark || ui.interaction === Interaction.Helitack) {
+      ui.interaction = null;
+    }
+  }
+
+  private confirm(changeId: string, definition: IActionDefinition, changes: IActionChange[],
+    options: IRunOptions): Promise<Answer> {
+    const mode = options.confirm ?? "prompt";
+    if (mode !== "prompt") return Promise.resolve(mode);
+    const { name, undoable } = definition;
+    return new Promise<Answer>(resolve => {
+      let settled = false;
+      const close = action((answer: Answer) => {
+        if (settled) return;
+        settled = true;
+        this.answer = null;
+        dispose();
+        this.confirmation = null;
+        resolve(answer);
+      });
+      // The confirmation never outlives its conditions.
+      const dispose = reaction(() => this.stateRefusal(name), reason => { if (reason) close({ refused: reason }); });
+      this.answer = close;
+      options.cancellation?.onCancel(() => close("canceled"));
+      action(() => { this.confirmation = { changeId, action: name, changes, undoable }; })();
+    });
+  }
+}
