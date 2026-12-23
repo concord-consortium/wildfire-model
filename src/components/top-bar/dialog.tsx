@@ -7,7 +7,7 @@ interface IProps {
   onClose: () => void;
   open: boolean;
   title: string;
-  children?: JSX.Element | JSX.Element[];
+  children?: React.ReactNode;
 }
 
 export const Dialog: React.FC<IProps> = ({ onClose, open, title, children }) => {
