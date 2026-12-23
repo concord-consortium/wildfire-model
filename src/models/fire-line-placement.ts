@@ -27,7 +27,7 @@ export type FireLineCancelReason =
 // Discards a fire line placement that was never completed and disarms the tool. Safe to
 // call unconditionally; it does nothing unless the tool is armed or a placement is open.
 export const cancelFireLinePlacement = (
-  simulation: SimulationModel, ui: UIModel, reason: FireLineCancelReason
+  simulation: SimulationModel, ui: UIModel, reason: FireLineCancelReason, extra?: Record<string, unknown>
 ) => {
   const armed = ui.interaction === Interaction.DrawFireLine;
   if (!armed && !ui.fireLinePlacementInProgress) {
@@ -49,7 +49,7 @@ export const cancelFireLinePlacement = (
     // ui.interaction on, and clearing it there would undo their tool switch.
     ui.interaction = null;
   }
-  log("FireLineCanceled", data);
+  log("FireLineCanceled", { ...data, ...extra });
 };
 
 // Logs a drag of one placed fire line endpoint. The markers pair up by index, so an odd

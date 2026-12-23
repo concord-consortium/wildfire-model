@@ -104,14 +104,14 @@ export const saveRun = (stores: IStores, endReason: string) => {
 
 // Must run before the caller resets the model. Only a run's first end is saved: the Restart,
 // Clear All or reload that follows a burn-out logs the same run again.
-export const logSimulationEnded = (stores: IStores, reason: string) => {
+export const logSimulationEnded = (stores: IStores, reason: string, extra?: Record<string, unknown>) => {
   const { simulation, chartStore } = stores;
   const firstEnd = simulation.simulationStarted && !simulation.simulationEndedLogged;
   simulation.simulationEndedLogged = true;
   if (simulation.simulationStarted) {
     chartStore.recordCurrentHourIfMissing(simulation);
   }
-  log("SimulationEnded", { reason, outcome: simulation.getOutcomeData(chartStore) });
+  log("SimulationEnded", { reason, outcome: simulation.getOutcomeData(chartStore), ...extra });
   if (firstEnd) {
     saveRun(stores, reason);
   }
