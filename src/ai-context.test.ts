@@ -116,11 +116,11 @@ describe("the setting actions' part of the context", () => {
     expect(context).toMatchObject({
       "wind-speed": 20, "wind-direction": 90, "zone2-vegetation": "Forest",
       hazbot: { ruleSetId: "23", categoryId: 4 }, [AI_FEEDBACK_ITEMS_KEY]: ["Ran once", "Try again"],
-      simulation: { state: "Setup panel closed. Sparks: 1, 0" },
+      simulation: { state: "Run: idle. Setup panel closed. Sparks: 1, 0" },
     });
     expect(Object.keys(context).filter(key => /^(zone-count|zone3-|run$)/.test(key))).toEqual([]);
     stores.ui.showTerrainUI = true;
-    expect(buildWildfireAiContext(stores).context.simulation).toEqual({ state: "Setup panel open. Sparks: 1, 0" });
+    expect(buildWildfireAiContext(stores).context.simulation).toEqual({ state: "Run: idle. Setup panel open. Sparks: 1, 0" });
   });
 
   it("keeps every value through the flattening with the zone count fixed at 3", async () => {

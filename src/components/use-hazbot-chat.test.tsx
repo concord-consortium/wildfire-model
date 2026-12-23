@@ -69,7 +69,7 @@ it("asks the tutor with Hazbot's context, shows the pending line, then the reply
   expect(port.startTurn).toHaveBeenCalledWith({ text: undefined, targetId: HAZBOT_TARGET_ID, context: {
     ...getSettingActions()?.settingValues(),
     hazbot: { ruleSetId: "23", categoryId: 1 }, [AI_FEEDBACK_ITEMS_KEY]: ["Did not run", "Run it!"],
-    simulation: { state: "Setup panel closed. Sparks: 0, 0, 0" },
+    simulation: { state: "Run: idle. Setup panel closed. Sparks: 0, 0, 0" },
   } });
   expect(getSettingActions()?.settingValues()).toHaveProperty("wind-speed", 0);
   expect(logged("HazbotChatTurnRequested")).toEqual([{ ruleSetId: "23", categoryId: 1, feedbackLevel: 1 }]);

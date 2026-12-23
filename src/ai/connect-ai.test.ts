@@ -107,6 +107,6 @@ describe("connectAiConversation", () => {
     const pushes = (setAiContext as jest.Mock).mock.calls.filter(call => call.length === 2);
     const [context, run] = pushes[pushes.length - 1];
     expect(run).toEqual({ state: "running", runId: expect.any(String) });
-    expect(context).toMatchObject({ "wind-speed": 0, simulation: { state: "Setup panel closed. Sparks: 1, 0" } });
+    expect(context).toMatchObject({ "wind-speed": 0, simulation: { state: "Run: running. Setup panel closed. Sparks: 1, 0" } });
   });
 });
