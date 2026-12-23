@@ -96,6 +96,15 @@ Call them via `browser_evaluate`:
 }
 ```
 
+`window.test.actions` runs the tutor's setting actions directly, with the same checks, confirmation dialog and logs:
+
+```js
+window.test.actions.list()                                                    // the declarations the host would receive
+window.test.actions.run("zone2-vegetation", { value: "Forest" }, { confirm: "apply" })
+```
+
+`confirm` is `"prompt"` (the default: the dialog opens and waits for Apply or Not now), `"apply"` or `"decline"`. It logs the student-control events with `assisted: true` and an `AssistedChange`, so Hazbot validation walks keep using the zone helpers above to stand in for the student. Requests run one at a time: a `run(..., { confirm: "apply" })` made while a prompted dialog is open resolves only after that dialog is answered, so a walk answers it first (its Apply or Not now button).
+
 For everything else (terrain setup dialog, drought sliders, Start/Restart buttons), normal `browser_click` on labeled elements works fine — `getByText('Medium Drought')`, `getByTestId('start-button')`, etc.
 
 ### Ruleset 25 (`SparksAtTopAndBottom`) validated spark coordinates

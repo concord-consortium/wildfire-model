@@ -101,6 +101,13 @@ describe("wildfire translate", () => {
     expect(translate(ev(name, { data }), "s")).toEqual({ kind: "no-op" });
   });
 
+  it("maps AssistedChange to no-op, so the summary of a tutor's change never becomes a reading", () => {
+    expect(translate(ev("AssistedChange", { data: {
+      changeId: "c1", action: "wind-speed", parameters: { value: 20 }, source: "tutor", status: "applied",
+      changes: [{ field: "windSpeed", from: 0, to: 20 }], windFrom: "0 MPH",
+    } }), "s").kind).toBe("no-op");
+  });
+
   it.each(["HazbotChatTurnRequested", "HazbotChatReplyShown", "HazbotChatFallback"])(
     "maps %s to no-op, so Hazbot's chat events never become readings", (name) => {
       expect(translate(ev(name, { data: { ruleSetId: "23", categoryId: 3, feedbackLevel: 1 } }), "s").kind)
