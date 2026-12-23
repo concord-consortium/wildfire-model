@@ -11,7 +11,7 @@ import { terrainPanelStepNames, TerrainPanelStepValue } from "../models/terrain-
 import { HAZBOT_ARROW, HAZBOT_TOUR_POPOVER_OFFSET } from "../hazbot/wildfire/coach-mark-style";
 import { log } from "../log";
 import {
-  buildGuidanceTargets, GuidanceStores, guidanceTargetSpecs, isGuidanceTargetId, ITargetSpec, shownPanelStep
+  buildGuidanceTargets, GuidanceStores, guidanceTargetSpecs, isOfferedTargetId, ITargetSpec, shownPanelStep
 } from "./targets";
 
 // The interactive API and engine factory, injected so tests can stand in.
@@ -90,7 +90,7 @@ export class GuidanceController {
     this.takeDown();                                   // an unended earlier step is treated as ended
     this.replaceWaiting();
     const { stepId, targetId } = step;
-    if (!isGuidanceTargetId(targetId)) {
+    if (!isOfferedTargetId(targetId, this.stores)) {
       this.port.report({ stepId, status: "cannotShow", reason: "unknownTarget" });
       return;
     }

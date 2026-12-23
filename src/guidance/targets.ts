@@ -17,6 +17,8 @@ export interface ITargetSpec {
   side?: "top" | "right";
   // A click on the target completes its step whatever the step's advance: using this control removes it.
   clickCompletes?: true;
+  // Declared only while this holds, so the tutor never points at a tool the page has turned off.
+  offered?: (stores: GuidanceStores) => boolean;
 }
 
 const always = () => true;
@@ -27,8 +29,8 @@ const panelOpenAt = (...steps: TerrainPanelStepValue[]) => (stores: GuidanceStor
   stores.ui.showTerrainUI && steps.includes(shownPanelStep(stores));
 const fixed = (text: string) => () => text;
 
-// Typed by AnchorTestId, so adding an anchor without a target entry does not compile. A new or renamed id
-// needs a new ForeverLearning catalog version before the tutor can use it (docs/guidance.md).
+// Typed by AnchorTestId, so adding an anchor without a target entry does not compile. Tell ForeverLearning
+// before adding or renaming an id: whether one reaches the tutor depends on its catalog (docs/guidance.md).
 export const guidanceTargetSpecs: Record<AnchorTestId, ITargetSpec> = {
   "restart-button": { label: fixed(bottomBarLabels.restart), visible: always },
   "clear-all-button": { label: fixed(bottomBarLabels.clearAll), visible: always },
@@ -38,8 +40,16 @@ export const guidanceTargetSpecs: Record<AnchorTestId, ITargetSpec> = {
     label: ({ simulation }) => simulation.simulationRunning ? bottomBarLabels.pause : bottomBarLabels.start,
     visible: always,
   },
-  "fireline-button": { label: fixed(bottomBarLabels.fireline), visible: always },
-  "helitack-button": { label: fixed(bottomBarLabels.helitack), visible: always },
+  "fireline-button": {
+    label: fixed(bottomBarLabels.fireline),
+    visible: always,
+    offered: ({ simulation }) => simulation.config.fireLineAvailable,
+  },
+  "helitack-button": {
+    label: fixed(bottomBarLabels.helitack),
+    visible: always,
+    offered: ({ simulation }) => simulation.config.helitackAvailable,
+  },
   "terrain-panel-container": {
     label: fixed("Setup panel"),
     visible: ({ ui }) => ui.showTerrainUI,
@@ -65,10 +75,13 @@ export const guidanceTargetSpecs: Record<AnchorTestId, ITargetSpec> = {
   },
 };
 
-export const isGuidanceTargetId = (id: string): id is AnchorTestId =>
-  (ANCHOR_TESTIDS as readonly string[]).includes(id);
+export const offeredTargetIds = (stores: GuidanceStores): AnchorTestId[] =>
+  ANCHOR_TESTIDS.filter(id => guidanceTargetSpecs[id].offered?.(stores) ?? true);
+
+export const isOfferedTargetId = (id: string, stores: GuidanceStores): id is AnchorTestId =>
+  (offeredTargetIds(stores) as string[]).includes(id);
 
 export const buildGuidanceTargets = (stores: GuidanceStores): IGuidanceTarget[] =>
-  ANCHOR_TESTIDS.map(id => ({
+  offeredTargetIds(stores).map(id => ({
     id, label: guidanceTargetSpecs[id].label(stores), visible: guidanceTargetSpecs[id].visible(stores)
   }));

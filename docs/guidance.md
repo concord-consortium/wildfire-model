@@ -8,14 +8,15 @@ The code is `src/guidance/`: `targets.ts` (the target table) and `guidance-contr
 
 - Guidance is declared only when the host's `initInteractive` carries `hostFeatures.guidance`, in runtime and report mode. Outside an iframe, or in a host without the flag, Wildfire sends no guidance message and behaves as it would without guidance.
 - `guidance: true` goes in the one `supportedFeatures` message with every other feature, because the host reads each message whole and a later one without a flag would withdraw it.
-- The targets are the ten ids in `ANCHOR_TESTIDS`, labeled with the control's on-screen name (the bottom bar's from `bottom-bar-labels.ts`, so a label cannot drift from its button). The list is sent again whenever a target's `visible` or `label` changes.
+- The targets are the ids in `ANCHOR_TESTIDS`, labeled with the control's on-screen name (the bottom bar's from `bottom-bar-labels.ts`, so a label cannot drift from its button). The list is sent again whenever a target's `visible` or `label` changes.
+- `fireline-button` and `helitack-button` are declared only when `fireLineAvailable` and `helitackAvailable` are on, so the tutor never points a student at a tool the page has turned off. That makes ten targets with both tools on and eight with both off.
 - The three setup-panel targets are declared with `visible: false` while the panel is closed and stay declared: a step on one opens the panel, so leaving them out would leave no way to point inside it. Whether a step can be shown is checked when it arrives.
-- **Changing or adding a target id needs a new ForeverLearning catalog version.** The tutor's backend sends ForeverLearning only the declared ids that its catalog also lists for the page, and silently drops the rest, so a new id never reaches the tutor until the catalog has it. Confirm with ForeverLearning before renaming an id.
+- **Tell ForeverLearning before adding or renaming a target id,** so they can test the tutor with it, and keep ids clear, since the id is all the tutor sees. Whether a declared id reaches the tutor depends on the session: once the session's catalog answer lists `target_ids` under `accepts`, the tutor's backend can send ForeverLearning every declared id, up to 16, without a new catalog version. Until then the backend sends only the declared ids the catalog also lists for the page and silently drops the rest, so a new id needs a new catalog version first.
 - Wildfire enforces no cap on targets or tour steps. ForeverLearning's schemas allow 16 targets per turn and 8 steps per tour; the host sends one step at a time.
 
 ## Showing a step
 
-A step is refused with `cannotShow` and nothing is drawn, with the first reason that applies: `unknownTarget` (not one of the ten), `readOnly` (a report, for any target), then, for a setup-panel target, `busy` (a run in progress, paused included), `locked` (after a run, until Restart or Clear All) and `zonesCountPending`.
+A step is refused with `cannotShow` and nothing is drawn, with the first reason that applies: `unknownTarget` (not one of the declared targets, which includes Fireline or Helitack while its tool is off), `readOnly` (a report, for any target), then, for a setup-panel target, `busy` (a run in progress, paused included), `locked` (after a run, until Restart or Clear All) and `zonesCountPending`.
 
 - Opening or moving the setup panel for a step only changes what is on screen: it applies no setting and discards no unsaved edit. The one move that would, leaving the zones step while the student has picked a zone count and not pressed Next, is refused as `zonesCountPending`: the move would skip the panel's Next, which applies the picked count, so the student's choice would be lost. Only the student's own Next applies the count.
 - Every step is drawn in its own coach-marks engine, in Hazbot's theme without the robot badge. A step's title shows without its `**` markers (coach marks renders a title as plain text) and a `\n` in it as a space; the description renders bold and line breaks.
@@ -40,4 +41,4 @@ Wildfire logs only what the host cannot see: `GuidancePanelOpened` and `HazbotCo
 
 ## Out of scope
 
-The host side (which tours start, sequencing, the Activity Player's own steps, logging step statuses), interactives asking the host to start a tour (`requestGuidanceTour`), targets beyond the ten anchors (the Vegetation Key switch, speed control, zone tabs, map positions), dynamic targets, a Back control or images in steps, and richer text than bold.
+The host side (which tours start, sequencing, the Activity Player's own steps, logging step statuses), interactives asking the host to start a tour (`requestGuidanceTour`), targets beyond the anchors in `ANCHOR_TESTIDS` (the Vegetation Key switch, speed control, zone tabs, map positions), dynamic targets, a Back control or images in steps, and richer text than bold.

@@ -6,7 +6,7 @@ import { createStores, IStores } from "../models/stores";
 import { BottomBar } from "../components/bottom-bar";
 import { ANCHOR_TESTIDS } from "../hazbot/wildfire/anchor-testids";
 import { TerrainPanelStep, TerrainPanelStepValue } from "../models/terrain-panel-steps";
-import { buildGuidanceTargets, guidanceTargetSpecs, isGuidanceTargetId } from "./targets";
+import { buildGuidanceTargets, guidanceTargetSpecs, isOfferedTargetId } from "./targets";
 
 jest.mock("../log", () => ({ log: jest.fn() }));
 
@@ -24,10 +24,22 @@ describe("guidance targets", () => {
 
   const visibleById = () => byId(buildGuidanceTargets(stores).map(t => [t.id, t.visible]));
 
-  it("declares the ten anchors, in order", () => {
+  it("with Fireline and Helitack on, declares every anchor, in order", () => {
     const targets = buildGuidanceTargets(stores);
     expect(targets).toHaveLength(10);
     expect(targets.map(t => t.id)).toEqual([...ANCHOR_TESTIDS]);
+  });
+
+  it.each<["fireLineAvailable" | "helitackAvailable", string, string]>([
+    ["fireLineAvailable", "fireline-button", "helitack-button"],
+    ["helitackAvailable", "helitack-button", "fireline-button"],
+  ])("with %s off, leaves %s out and keeps %s", (flag, dropped, kept) => {
+    stores.simulation.config[flag] = false;
+    const ids = buildGuidanceTargets(stores).map(t => t.id);
+    expect(ids).toEqual(ANCHOR_TESTIDS.filter(id => id !== dropped));
+    expect(ids).toContain(kept);
+    expect(isOfferedTargetId(dropped, stores)).toBe(false);
+    expect(isOfferedTargetId(kept, stores)).toBe(true);
   });
 
   describe("bottom-bar labels match the rendered buttons", () => {
@@ -121,8 +133,9 @@ describe("guidance targets", () => {
       expect(guidanceTargetSpecs["terrain-wind"].panelStep?.(stores)).toBe(TerrainPanelStep.Wind);
     });
 
-  it("accepts only the ten anchors as target ids", () => {
-    expect(isGuidanceTargetId("terrain-wind")).toBe(true);
-    expect(isGuidanceTargetId("fire-intensity-scale")).toBe(false);
+  it("accepts only declared anchors as target ids", () => {
+    expect(isOfferedTargetId("terrain-wind", stores)).toBe(true);
+    expect(isOfferedTargetId("fireline-button", stores)).toBe(true);
+    expect(isOfferedTargetId("fire-intensity-scale", stores)).toBe(false);
   });
 });
