@@ -202,6 +202,14 @@ describe("commands", () => {
     expect(definition("restart").check(stores)).toBe("notStarted");
     expect(changes(plan(stores, "speed", { value: stores.simulation.speedLabel }))).toEqual([]);
   });
+
+  it("start a fresh model from idle and restart a paused one to idle, with no host connected", async () => {
+    const stores = await createStores({ sparks: [[60000, 40000]] });
+    expect(changes(plan(stores, "start"))).toEqual([{ field: "run", from: "idle", to: "running" }]);
+    stores.simulation.start();
+    stores.simulation.stop();
+    expect(changes(plan(stores, "restart"))).toEqual([{ field: "run", from: "paused", to: "idle" }]);
+  });
 });
 
 describe("useSetupFromRun", () => {

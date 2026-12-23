@@ -11,7 +11,8 @@ import { getAnalysisEngine } from "./hazbot/wildfire";
 import { hazbotAvailable } from "./hazbot/wildfire/hazbot-available";
 import { buildWildfireAiContext, pushWildfireAiContext } from "./ai-context";
 import { startRunTracker } from "./run-state";
-import { hazbotChatMode } from "./hazbot/wildfire/hazbot-mode";
+import { getSettingActions } from "./ai/actions/instance";
+import { connectAiConversation } from "./ai/connect-ai";
 import { log } from "./log";
 import { GuidanceController, hostGuidancePort } from "./guidance/guidance-controller";
 
@@ -26,10 +27,10 @@ const sendState = (ui: UIModel, state: ISavedRunState) => {
 
 // Every feature Wildfire supports, in one message: the host reads each supportedFeatures message whole,
 // so a second message without a flag would withdraw it. Without the Hazbot button nothing can unlock, so
-// the host must not be told Wildfire gates; the tutor is asked for context only in Hazbot's chat mode.
+// the host must not be told Wildfire gates.
 const supportedFeatures = (ui: UIModel, { mode, hostFeatures }: InitMessage): ISupportedFeatures => {
   const hazbot = mode === "runtime" && hazbotAvailable(getAnalysisEngine(), ui.readOnly);
-  const aiConversation = hazbot && hazbotChatMode() && !!hostFeatures?.aiConversation;
+  const aiConversation = mode === "runtime" && !!hostFeatures?.aiConversation;
   return {
     ...(hazbot ? { questionGating: true } : {}),
     ...(aiConversation ? { aiConversation: true } : {}),
@@ -66,6 +67,8 @@ export const initInteractiveState = async (stores: IStores) => {
     if (features.questionGating) restoreQuestionGating(ui, initMessage.interactiveState);
     if (features.aiConversation) {
       setAiContextHandler(() => buildWildfireAiContext(stores).context);
+      const actions = getSettingActions();
+      if (actions) connectAiConversation(stores, actions);
     }
     return;
   }
