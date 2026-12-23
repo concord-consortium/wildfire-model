@@ -812,6 +812,12 @@ export class SimulationModel {
     this.wind.speed = speed;
   }
 
+  // A new object, so a view that copies the wind while closed (the setup panel) picks up the change. Only between
+  // runs: a running engine shares the object.
+  @action.bound public replaceWind(speed: number, direction: number) {
+    this.wind = { speed, direction };
+  }
+
   @action.bound public updateZones(zones: Zone[], zoneIndex?: number[][] | string) {
     this.zones = zones.map(z => z.clone());
     this.zoneIndex = zoneIndex ?? DEFAULT_ZONE_DIVISION[this.zones.length as (2 | 3)];

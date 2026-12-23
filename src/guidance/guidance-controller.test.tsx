@@ -448,6 +448,29 @@ describe("GuidanceController", () => {
       expect(panelOpenedLogs()).toEqual([]);
     });
 
+    it("holds a panel step through a run until the confirmation closes, then checks it", () => {
+      startRun(stores);
+      controller.showStep(step({ targetId: "terrain-wind" }));
+      expect(fake.reports()).toEqual([{ stepId: "s1", status: "waiting" }]);
+      stores.simulation.simulationStarted = false;
+      stores.simulation.simulationRunning = false;
+      closeConfirmation();
+      jest.runAllTimers();
+      expect(stores.ui.showTerrainUI).toBe(true);
+      expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a held panel step on release when the run is still in progress", () => {
+      startRun(stores);
+      controller.showStep(step({ targetId: "terrain-wind" }));
+      closeConfirmation();
+      jest.runAllTimers();
+      expect(fake.reports()).toEqual([
+        { stepId: "s1", status: "waiting" }, { stepId: "s1", status: "cannotShow", reason: "busy" },
+      ]);
+      expect(fake.port.createEngine).not.toHaveBeenCalled();
+    });
+
     it("keeps waiting behind the next confirmation in the queue", () => {
       controller.showStep(step());
       closeConfirmation();

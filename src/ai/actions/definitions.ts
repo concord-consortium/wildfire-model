@@ -95,6 +95,8 @@ export const commonCheck = ({ ui }: IStores): RefusalReason | undefined => {
 const setupCheck = ({ simulation }: IStores): RefusalReason | undefined => {
   if (simulation.runInProgress) return "busy";
   if (!simulation.setupEnabled) return "locked";
+  // Until the cells carry the current zones, a zone's point and its sparks would be read from the old map.
+  if (!simulation.dataReady) return "notReady";
   return undefined;
 };
 
@@ -371,10 +373,19 @@ export const actionDefinitions: IActionDefinition[] = [
     declare: () => noParameters,
     undoable: false,
     check: ({ simulation }) => simulation.simulationStarted ? undefined : "notStarted",
-    plan: stores => ({
-      changes: [{ field: "run", from: runPhase(stores.simulation), to: "idle" }],
-      apply: fields => restartRun(stores, fields),
-    }),
+    plan: stores => {
+      const { simulation } = stores;
+      // Restart puts back the student's wind when the run changed it (config.changeWindOnDay).
+      const wind = simulation.userDefinedWind;
+      return {
+        changes: [
+          { field: "run", from: runPhase(simulation), to: "idle" },
+          ...(wind ? setupChanges(simulation, captureRunSetup(simulation),
+            { ...captureRunSetup(simulation), windSpeed: wind.speed, windDirection: wind.direction }) : []),
+        ],
+        apply: fields => restartRun(stores, fields),
+      };
+    },
   },
   ...zoneActions,
   {

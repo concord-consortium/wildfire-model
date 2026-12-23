@@ -106,6 +106,11 @@ export class GuidanceController {
       this.port.report({ stepId, status: "cannotShow", reason: "readOnly" });
       return;
     }
+    // The panel refusals are checked when a confirmation closes: applying the change (a Restart) can clear them.
+    if (this.confirmationOpen()) {
+      this.hold(step);
+      return;
+    }
     const spec = guidanceTargetSpecs[targetId];
     const panelStep = spec.panelStep?.(this.stores);
     const refusal = panelStep !== undefined ? this.panelRefusal(panelStep) : null;
@@ -113,10 +118,8 @@ export class GuidanceController {
       this.port.report({ stepId, status: "cannotShow", reason: refusal });
       return;
     }
-    if (this.chatBubbleOpen() || this.confirmationOpen()) {
-      this.waiting = step;
-      this.waitingBehindHazbot = this.chatBubbleOpen();
-      this.port.report({ stepId, status: "waiting" });
+    if (this.chatBubbleOpen()) {
+      this.hold(step);
       return;
     }
     if (panelStep !== undefined) {
@@ -128,6 +131,12 @@ export class GuidanceController {
     }
     this.stores.ui.replaceHazbotCoachMark(stepId);
     this.draw(step, spec);
+  }
+
+  private hold(step: IShowGuidanceStepMessage) {
+    this.waiting = step;
+    this.waitingBehindHazbot = this.chatBubbleOpen();
+    this.port.report({ stepId: step.stepId, status: "waiting" });
   }
 
   private chatBubbleOpen() {

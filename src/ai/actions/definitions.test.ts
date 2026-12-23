@@ -210,6 +210,34 @@ describe("commands", () => {
     stores.simulation.stop();
     expect(changes(plan(stores, "restart"))).toEqual([{ field: "run", from: "paused", to: "idle" }]);
   });
+
+  it("report the student's wind a restart puts back after the run changed it", async () => {
+    const stores = await createStores({ sparks: [[60000, 40000]] });
+    const { simulation } = stores;
+    simulation.start();
+    simulation.userDefinedWind = { speed: 10 * simulation.config.windScaleFactor, direction: 0 };
+    simulation.wind.speed = 20 * simulation.config.windScaleFactor;
+    simulation.wind.direction = 90;
+    expect(changes(plan(stores, "restart"))).toEqual([
+      { field: "run", from: "running", to: "idle" },
+      { field: "windSpeed", from: 20, to: 10 },
+      { field: "windDirection", from: 90, to: 0 },
+    ]);
+  });
+});
+
+describe("while the cells load", () => {
+  it("refuse setup changes and sparks until the zones reach the cells", async () => {
+    const stores = await createStores();
+    const { simulation } = stores;
+    simulation.updateZones(simulation.zones.map(z => z.clone()));
+    expect(simulation.dataReady).toBe(false);
+    expect(definition("wind-speed").check(stores)).toBe("notReady");
+    expect(definition("placeSpark").check(stores)).toBe("notReady");
+    await simulation.dataReadyPromise;
+    expect(definition("wind-speed").check(stores)).toBeUndefined();
+    expect(definition("placeSpark").check(stores)).toBeUndefined();
+  });
 });
 
 describe("useSetupFromRun", () => {

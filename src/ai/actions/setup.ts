@@ -68,8 +68,9 @@ const logSetupEvents = (simulation: SimulationModel, before: IRunSetup, after: I
 // The zones are re-populated only when they or their map change; a wind change alone leaves the cells be.
 export const applySetup = async (simulation: SimulationModel, target: IRunSetup, extra: Record<string, unknown>) => {
   const before = captureRunSetup(simulation);
-  simulation.setWindSpeed(target.windSpeed);
-  simulation.setWindDirection(target.windDirection);
+  if (target.windSpeed !== before.windSpeed || target.windDirection !== before.windDirection) {
+    simulation.replaceWind(target.windSpeed, target.windDirection);
+  }
   const zonesChange = before.zones.length !== target.zones.length || target.zoneIndex !== simulation.zoneIndex ||
     before.zones.some((zone, i) => !sameZone(zone, target.zones[i]));
   if (zonesChange) simulation.updateZones(target.zones.map(z => new Zone(z)), target.zoneIndex);
