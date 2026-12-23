@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { observable } from "mobx";
 import { Provider } from "mobx-react";
 import type { IShowGuidanceStepMessage, IGuidanceStepStatusMessage } from "@concord-consortium/lara-interactive-api";
 import { createCoachmarksEngine, CreateCoachmarksEngineArgs, EngineHandle } from "@concord-consortium/coachmarks";
@@ -8,6 +9,8 @@ import { TerrainPanelStep } from "../models/terrain-panel-steps";
 import { TerrainPanel } from "../components/terrain-panel";
 import { BottomBar } from "../components/bottom-bar";
 import { GuidanceController, IGuidancePort } from "./guidance-controller";
+import type { SettingActions } from "../ai/actions/setting-actions";
+import { setSettingActions } from "../ai/actions/instance";
 
 const mockLog = jest.fn();
 jest.mock("../log", () => ({ log: (...args: unknown[]) => mockLog(...args) }));
@@ -408,6 +411,112 @@ describe("GuidanceController", () => {
       expect(Array.from(stores.ui.hazbotFeedbackLevels.entries())).toEqual([[2, 1]]);
       expect(stores.ui.hazbotPulseArmed).toBe(true);
       expect(stores.ui.questionsUnlocked).toBe(false);
+    });
+  });
+
+  describe("behind a setting-change confirmation", () => {
+    let actions: { confirmation: object | null };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      actions = observable({ confirmation: { action: "wind-speed" } as object | null });
+      setSettingActions(actions as unknown as SettingActions);
+      controller.start();
+    });
+
+    afterEach(() => setSettingActions(undefined));
+
+    const closeConfirmation = () => { actions.confirmation = null; };
+    const openConfirmation = () => { actions.confirmation = { action: "wind-direction" }; };
+    const waitingReports = () => fake.reports().filter(report => report.status === "waiting");
+
+    it("waits, then draws the step a task after the confirmation closes", () => {
+      controller.showStep(step());
+      expect(fake.reports()).toEqual([{ stepId: "s1", status: "waiting" }]);
+      expect(fake.port.createEngine).not.toHaveBeenCalled();
+      closeConfirmation();
+      expect(fake.port.createEngine).not.toHaveBeenCalled();
+      jest.runAllTimers();
+      expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
+      engineArgs().onHighlightStarted?.(document.body, {} as any, {} as any);
+      expect(fake.reports()).toEqual([{ stepId: "s1", status: "waiting" }, { stepId: "s1", status: "shown" }]);
+    });
+
+    it("opens no panel for a waiting panel step", () => {
+      controller.showStep(step({ targetId: "terrain-wind" }));
+      expect(stores.ui.showTerrainUI).toBe(false);
+      expect(panelOpenedLogs()).toEqual([]);
+    });
+
+    it("keeps waiting behind the next confirmation in the queue", () => {
+      controller.showStep(step());
+      closeConfirmation();
+      openConfirmation();
+      jest.runAllTimers();
+      expect(fake.port.createEngine).not.toHaveBeenCalled();
+      expect(fake.reports()).toEqual([{ stepId: "s1", status: "waiting" }]);
+      closeConfirmation();
+      jest.runAllTimers();
+      expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for the chat bubble when the confirmation closes first", () => {
+      stores.ui.openHazbot("chat");
+      controller.showStep(step());
+      closeConfirmation();
+      jest.runAllTimers();
+      expect(fake.port.createEngine).not.toHaveBeenCalled();
+      stores.ui.showHazbotFeedback = false;
+      jest.runAllTimers();
+      expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
+      expect(waitingReports()).toHaveLength(1);
+    });
+
+    it("waits for the confirmation when the chat bubble closes first", () => {
+      stores.ui.openHazbot("chat");
+      controller.showStep(step());
+      stores.ui.showHazbotFeedback = false;
+      jest.runAllTimers();
+      expect(fake.port.createEngine).not.toHaveBeenCalled();
+      closeConfirmation();
+      jest.runAllTimers();
+      expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
+      expect(waitingReports()).toHaveLength(1);
+    });
+
+    it("waits for Hazbot to close after a failed turn switches the bubble to the rules", () => {
+      stores.ui.openHazbot("chat");
+      controller.showStep(step());
+      stores.ui.hazbotBubble = "rules";
+      closeConfirmation();
+      jest.runAllTimers();
+      expect(fake.port.createEngine).not.toHaveBeenCalled();
+      stores.ui.showHazbotFeedback = false;
+      jest.runAllTimers();
+      expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for Hazbot once its release has met the chat bubble", () => {
+      controller.showStep(step());
+      stores.ui.openHazbot("chat");
+      closeConfirmation();
+      jest.runAllTimers();
+      stores.ui.hazbotBubble = "rules";
+      openConfirmation();
+      closeConfirmation();
+      jest.runAllTimers();
+      expect(fake.port.createEngine).not.toHaveBeenCalled();
+      stores.ui.showHazbotFeedback = false;
+      jest.runAllTimers();
+      expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
+      expect(waitingReports()).toHaveLength(1);
+    });
+
+    it("draws at once without the setting actions", () => {
+      setSettingActions(undefined);
+      controller.showStep(step());
+      expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
+      expect(waitingReports()).toEqual([]);
     });
   });
 
