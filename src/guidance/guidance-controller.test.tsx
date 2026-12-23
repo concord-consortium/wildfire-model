@@ -89,7 +89,7 @@ describe("GuidanceController", () => {
   const drivenSteps = (index = 0) => fake.engines[index].drive.mock.calls[0][0];
 
   describe("targets", () => {
-    it("sends the ten targets once, again when one becomes visible, and not when nothing changed", () => {
+    it("sends the targets once, again when one becomes visible, and not when nothing changed", () => {
       controller.start();
       expect(fake.port.setTargets).toHaveBeenCalledTimes(1);
       expect(fake.port.setTargets.mock.calls[0][0]).toHaveLength(10);
@@ -122,6 +122,22 @@ describe("GuidanceController", () => {
       controller.showStep(step({ targetId: "fire-intensity-scale" }));
       expect(fake.reports()).toEqual([{ stepId: "s1", status: "cannotShow", reason: "unknownTarget" }]);
       expect(fake.port.createEngine).not.toHaveBeenCalled();
+    });
+
+    it.each<["fireLineAvailable" | "helitackAvailable", string]>([
+      ["fireLineAvailable", "fireline-button"],
+      ["helitackAvailable", "helitack-button"],
+    ])("with %s off, refuses a step on %s as an unknown target", (flag, targetId) => {
+      stores.simulation.config[flag] = false;
+      controller.showStep(step({ targetId }));
+      expect(fake.reports()).toEqual([{ stepId: "s1", status: "cannotShow", reason: "unknownTarget" }]);
+      expect(fake.port.createEngine).not.toHaveBeenCalled();
+    });
+
+    it.each(["fireline-button", "helitack-button"])("with its tool on, shows a step on %s", targetId => {
+      controller.showStep(step({ targetId }));
+      expect(fake.reports()).not.toContainEqual(expect.objectContaining({ status: "cannotShow" }));
+      expect(fake.port.createEngine).toHaveBeenCalledTimes(1);
     });
 
     it("refuses a bottom-bar step in a report", () => {
