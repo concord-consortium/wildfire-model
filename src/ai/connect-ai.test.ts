@@ -69,14 +69,21 @@ describe("connectAiConversation", () => {
     expect(values(mockSetActions.mock.calls[2][0], "zone1-vegetation")).not.toContain("Grass");
   });
 
-  it("runs the host's requests as the tutor's", async () => {
+  it("runs the host's requests as the tutor's, with the tutor's label when it carries one", async () => {
     const { actions } = await connect();
-    const run = jest.spyOn(actions, "run").mockResolvedValue({ status: "declined" });
+    const run = jest.spyOn(actions, "run").mockResolvedValue({ status: "declined", changeId: "c1" });
     const cancellation = { canceled: false, onCancel: jest.fn() };
     const handler = (setAiActionHandler as jest.Mock).mock.calls[0][0];
     expect(await handler({ name: "speed", parameters: { value: "2x" }, turnId: "t1" }, cancellation))
-      .toEqual({ status: "declined" });
-    expect(run).toHaveBeenCalledWith("speed", { value: "2x" }, { source: "tutor", turnId: "t1", cancellation });
+      .toEqual({ status: "declined", changeId: "c1" });
+    expect(run).toHaveBeenLastCalledWith("speed", { value: "2x" }, { source: "tutor", turnId: "t1", cancellation });
+
+    await handler({ name: "speed", parameters: { value: "2x" }, label: " Speed it up? " }, cancellation);
+    expect(run).toHaveBeenLastCalledWith("speed", { value: "2x" },
+      { source: "tutor", turnId: undefined, label: "Speed it up?", cancellation });
+    await handler({ name: "speed", parameters: { value: "2x" }, label: "  " }, cancellation);
+    await handler({ name: "speed", parameters: { value: "2x" }, label: 7 }, cancellation);
+    run.mock.calls.slice(-2).forEach(([, , options]) => expect(options).not.toHaveProperty("label"));
   });
 
   it("pushes the context, without a run, after each outcome", async () => {

@@ -6,7 +6,7 @@ import type { IUrlConfig } from "../../config";
 import { DroughtLevel, TerrainType, Vegetation } from "../../types";
 import { Zone } from "../../models/zone";
 import { log } from "../../log";
-import { actionDefinitions } from "./definitions";
+import { actionDefinitions, IActionDefinition } from "./definitions";
 import { SettingActions } from "./setting-actions";
 import type { IActionCancellation } from "./types";
 
@@ -49,6 +49,10 @@ const cancellation = () => {
   return token;
 };
 
+// A request's id, and the id of its nth confirmation.
+const changeId = expect.stringMatching(/^[0-9a-z]+-\d+$/);
+const confirmationId = (n = 1) => expect.stringMatching(new RegExp(`^[0-9a-z]+-\\d+-c${n}$`));
+
 const topLevelScalars = (data: Record<string, unknown>) =>
   Object.values(data).filter(value => value === null || ["string", "number", "boolean"].includes(typeof value));
 
@@ -57,7 +61,7 @@ describe("SettingActions", () => {
     const stores = await createStores();
     const actions = new SettingActions(stores);
     const result = await actions.run("wind-direction", { value: 90 }, { source: "test", confirm: "apply" });
-    expect(result).toEqual({ status: "applied", changes: [{ field: "windDirection", from: 0, to: 90 }] });
+    expect(result).toEqual({ status: "applied", changes: [{ field: "windDirection", from: 0, to: 90 }], changeId });
     expect(eventNames()).toEqual(["WindUpdated", "AssistedChange"]);
     const [summary] = logged("AssistedChange");
     expect(logged("WindUpdated")).toEqual([{ angle: 90, direction: "E", assisted: true, changeId: summary.changeId }]);
@@ -131,7 +135,7 @@ describe("SettingActions", () => {
     await until(() => actions.confirmation !== null);
     expect(eventNames()).toEqual([]);
     actions.respond("apply");
-    expect(await result).toEqual({ status: "applied", changes: [{ field: "windSpeed", from: 0, to: 20 }] });
+    expect(await result).toEqual({ status: "applied", changes: [{ field: "windSpeed", from: 0, to: 20 }], changeId, confirmationId: confirmationId() });
     expect(actions.confirmation).toBeNull();
     expect(stores.simulation.wind.speed).toBe(4);
     expect(eventNames()).toEqual(["WindUpdated", "AssistedChange"]);
@@ -143,7 +147,7 @@ describe("SettingActions", () => {
     const stores = await createStores();
     const actions = new SettingActions(stores);
     const result = await actions.run("wind-direction", { value: 0 }, { source: "test" });
-    expect(result).toEqual({ status: "applied", changes: [] });
+    expect(result).toEqual({ status: "applied", changes: [], changeId });
     expect(actions.confirmation).toBeNull();
     expect(logged("AssistedChange")).toHaveLength(1);
   });
@@ -152,7 +156,7 @@ describe("SettingActions", () => {
     const stores = await createStores();
     const actions = new SettingActions(stores);
     stores.simulation.setWindDirection(89.7);
-    expect(await actions.run("wind-direction", { value: 90 }, { source: "tutor" })).toEqual({ status: "applied", changes: [] });
+    expect(await actions.run("wind-direction", { value: 90 }, { source: "tutor" })).toEqual({ status: "applied", changes: [], changeId });
     expect(actions.confirmation).toBeNull();
     expect(eventNames()).toEqual(["AssistedChange"]);
   });
@@ -191,14 +195,17 @@ describe("SettingActions", () => {
     expect(actions.confirmation?.action).toBe("wind-speed");
 
     actions.respond("decline");
-    expect(await first).toEqual({ status: "declined" });
+    expect(await first).toEqual({ status: "declined", changes: [{ field: "windSpeed", from: 0, to: 20 }], changeId, confirmationId: confirmationId() });
     expect(logged("AssistedChange")[0]).toMatchObject({
-      status: "declined", turnId: "t1", changes: [{ field: "windSpeed", from: 0, to: 20 }],
+      status: "declined", turnId: "t1", changes: [{ field: "windSpeed", from: 0, to: 20 }], confirmationId: confirmationId(),
     });
 
     await until(() => actions.confirmation?.action === "wind-direction");
     stores.ui.showTerrainUI = true;
-    expect(await second).toEqual({ status: "refused", reason: "panelOpen" });
+    expect(await second).toEqual({
+      status: "refused", reason: "panelOpen", changes: [{ field: "windDirection", from: 0, to: 90 }],
+      changeId, confirmationId: confirmationId(),
+    });
     expect(actions.confirmation).toBeNull();
   });
 
@@ -209,7 +216,7 @@ describe("SettingActions", () => {
     const result = actions.run("wind-speed", { value: 20 }, { source: "tutor", cancellation: token });
     await until(() => actions.confirmation !== null);
     token.cancel();
-    expect(await result).toEqual({ status: "declined" });
+    expect(await result).toEqual({ status: "declined", changes: [{ field: "windSpeed", from: 0, to: 20 }], changeId, confirmationId: confirmationId() });
     expect(actions.confirmation).toBeNull();
     expect(logged("AssistedChange")[0]).toMatchObject({ status: "canceled" });
   });
@@ -224,7 +231,7 @@ describe("SettingActions", () => {
     token.cancel();
     actions.respond("decline");
     await first;
-    expect(await second).toEqual({ status: "declined" });
+    expect(await second).toEqual({ status: "declined", changeId });
     expect(logged("AssistedChange")[1]).toMatchObject({ action: "wind-direction", status: "canceled", changes: [] });
     expect(actions.confirmation).toBeNull();
   });
@@ -232,7 +239,8 @@ describe("SettingActions", () => {
   it("refuses a request on arrival when nothing is queued", async () => {
     const stores = await createStores();
     const actions = new SettingActions(stores);
-    expect(await actions.run("restart", {}, { source: "tutor" })).toEqual({ status: "refused", reason: "notStarted" });
+    expect(await actions.run("restart", {}, { source: "tutor" }))
+      .toEqual({ status: "refused", reason: "notStarted", changeId });
     expect(actions.confirmation).toBeNull();
   });
 
@@ -246,7 +254,9 @@ describe("SettingActions", () => {
     expect(await first).toMatchObject({ status: "applied" });
     await until(() => actions.confirmation?.action === "start");
     actions.respond("apply");
-    expect(await second).toEqual({ status: "applied", changes: [{ field: "run", from: "idle", to: "running" }] });
+    expect(await second).toEqual({
+      status: "applied", changes: [{ field: "run", from: "idle", to: "running" }], changeId, confirmationId: confirmationId(),
+    });
   });
 
   it("asks again when the model changes the plan under an open confirmation", async () => {
@@ -258,6 +268,7 @@ describe("SettingActions", () => {
     await until(() => actions.confirmation !== null);
     const firstShown = actions.confirmation;
     expect(firstShown?.changes).toEqual([{ field: "run", from: "running", to: "idle" }]);
+    expect(firstShown?.confirmationId).toEqual(confirmationId(1));
     // The run's wind change (config.changeWindOnDay) while the student reads the confirmation.
     simulation.userDefinedWind = { speed: 10 * simulation.config.windScaleFactor, direction: 0 };
     simulation.wind.speed = 20 * simulation.config.windScaleFactor;
@@ -271,9 +282,83 @@ describe("SettingActions", () => {
       { field: "windDirection", from: 90, to: 0 },
     ];
     expect(actions.confirmation?.changes).toEqual(changes);
+    expect(actions.confirmation?.confirmationId).toEqual(confirmationId(2));
     actions.respond("apply");
-    expect(await result).toEqual({ status: "applied", changes });
+    expect(await result).toEqual({ status: "applied", changes, changeId, confirmationId: confirmationId(2) });
+    expect(logged("AssistedChange")[0]).toMatchObject({ confirmationId: confirmationId(2) });
     expect(simulation.simulationStarted).toBe(false);
+  });
+
+  describe("after the confirmation opened and the student pressed Apply", () => {
+    const shownSpeed = [{ field: "windSpeed", from: 0, to: 20 }];
+    const withPlan = async (planAfterApply: () => ReturnType<IActionDefinition["plan"]>, refuseOnApply = false) => {
+      const stores = await createStores();
+      const actions = new SettingActions(stores);
+      const definition = actionDefinitions.find(d => d.name === "wind-speed");
+      if (!definition) throw new Error("no wind-speed");
+      const realPlan = definition.plan;
+      let applied = false;
+      const planSpy = jest.spyOn(definition, "plan")
+        .mockImplementation((...args) => applied ? planAfterApply() : realPlan(...args));
+      const checkSpy = jest.spyOn(definition, "check").mockImplementation(() => applied && refuseOnApply ? "busy" : undefined);
+      try {
+        const result = actions.run("wind-speed", { value: 20 }, { source: "tutor" });
+        await until(() => actions.confirmation !== null);
+        applied = true;
+        actions.respond("apply");
+        return await result;
+      } finally {
+        planSpy.mockRestore();
+        checkSpy.mockRestore();
+      }
+    };
+
+    it("refuses with the shown changes and the confirmation's id when the state refuses on Apply", async () => {
+      expect(await withPlan(() => "notAvailable", true)).toEqual({
+        status: "refused", reason: "busy", changes: shownSpeed, changeId, confirmationId: confirmationId(),
+      });
+    });
+
+    it("refuses with the shown changes and the confirmation's id when the plan refuses on Apply", async () => {
+      expect(await withPlan(() => "notAvailable")).toEqual({
+        status: "refused", reason: "notAvailable", changes: shownSpeed, changeId, confirmationId: confirmationId(),
+      });
+    });
+
+    it("answers applied with no changes, and the confirmation's id, when the model already holds the change", async () => {
+      expect(await withPlan(() => ({ changes: [], apply: () => undefined })))
+        .toEqual({ status: "applied", changes: [], changeId, confirmationId: confirmationId() });
+    });
+  });
+
+  it("gives no confirmation id to a request answered without showing it", async () => {
+    const stores = await createStores();
+    const actions = new SettingActions(stores);
+    expect(await actions.run("wind-speed", { value: 20 }, { source: "test", confirm: "decline" }))
+      .toEqual({ status: "declined", changes: [{ field: "windSpeed", from: 0, to: 20 }], changeId });
+    expect(logged("AssistedChange")[0]).not.toHaveProperty("confirmationId");
+  });
+
+  it("shows the tutor's label as the confirmation's question when the request carries one", async () => {
+    const stores = await createStores();
+    const actions = new SettingActions(stores);
+    const result = actions.run("wind-speed", { value: 20 }, { source: "tutor", label: "Try a stronger wind?" });
+    await until(() => actions.confirmation !== null);
+    expect(actions.confirmation?.label).toBe("Try a stronger wind?");
+    actions.respond("decline");
+    await result;
+  });
+
+  it("marks each declaration a setting when it has a current value in the context, else a command", async () => {
+    const stores = await createStores();
+    const actions = new SettingActions(stores);
+    const declared = actions.declarations();
+    const settings = declared.filter(d => d.kind === "setting").map(d => d.name);
+    expect(settings).toEqual(Object.keys(actions.settingValues()));
+    expect(settings).toEqual(expect.arrayContaining(["wind-speed", "wind-direction", "speed", "zone1-vegetation"]));
+    expect(declared.filter(d => d.kind === "command").map(d => d.name))
+      .toEqual(expect.arrayContaining(["placeSpark", "start", "restart", "useSetupFromRun"]));
+    expect(declared.every(d => d.kind === "setting" || d.kind === "command")).toBe(true);
   });
 
   it("disarms an armed Fire Line tool as the student's controls do, flagged as assisted", async () => {
@@ -306,7 +391,7 @@ describe("SettingActions", () => {
     });
     try {
       expect(await actions.run("wind-speed", { value: 20 }, { source: "test", confirm: "apply" }))
-        .toEqual({ status: "failed", reason: "boom" });
+        .toEqual({ status: "failed", reason: "boom", changeId });
       expect(logged("AssistedChange")[0]).toMatchObject({ status: "failed", reason: "boom" });
     } finally {
       spy.mockRestore();
@@ -317,7 +402,7 @@ describe("SettingActions", () => {
     const stores = await createStores();
     const actions = new SettingActions(stores);
     expect(await actions.run("fly", { to: "moon" }, { source: "tutor" }))
-      .toEqual({ status: "refused", reason: "invalidParameters" });
+      .toEqual({ status: "refused", reason: "invalidParameters", changeId });
     expect(logged("AssistedChange")[0]).toMatchObject({ action: "fly", parameters: {}, status: "refused" });
   });
 });

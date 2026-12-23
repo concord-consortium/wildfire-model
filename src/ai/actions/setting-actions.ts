@@ -8,19 +8,23 @@ import { actionDefinitions, commonCheck, IActionDefinition, noParameters } from 
 import { fromFields } from "./change-text";
 import type { IActionChange, IActionResult, IRunOptions, RefusalReason } from "./types";
 
-// The interactive API's IAiActionDeclaration, with this module's schema type for its parameters.
+// The interactive API's IAiActionDeclaration, with this module's schema type for its parameters, plus `kind`, which
+// the API passes through: a setting has a current value in the context under its name, a command has none.
 export interface IActionDeclaration {
   name: string;
   label: string;
   description: string;
   parameters: IObjectSchema;
+  kind: "setting" | "command";
 }
 
 export interface IConfirmation {
   changeId: string;
+  confirmationId: string;
   action: string;
   changes: IActionChange[];
   undoable: boolean;
+  label?: string;
 }
 
 const sameChanges = (a: IActionChange[], b: IActionChange[]) =>
@@ -48,9 +52,9 @@ export class SettingActions {
   // What the config and the current setup offer now; it reads only observable state, so a reaction can follow it.
   public declarations(): IActionDeclaration[] {
     const declared: IActionDeclaration[] = [];
-    actionDefinitions.forEach(({ name, label, description, declare }) => {
+    actionDefinitions.forEach(({ name, label, description, declare, current }) => {
       const parameters = declare(this.stores);
-      if (parameters) declared.push({ name, label, description, parameters });
+      if (parameters) declared.push({ name, label, description, parameters, kind: current ? "setting" : "command" });
     });
     return declared;
   }
@@ -76,18 +80,26 @@ export class SettingActions {
   public run(name: string, parameters: unknown, options: IRunOptions): Promise<IActionResult> {
     const changeId = `${Date.now().toString(36)}-${++this.count}`;
     const definition = this.definition(name);
-    const finish = (result: IActionResult, status: string = result.status, changes = result.changes ?? []) => {
+    // Set once the request reaches its confirmation: a result after that carries the changes it showed (or, answered
+    // without showing, would have shown), and the confirmation's id when it opened.
+    let confirmationId: string | undefined;
+    let shown: IActionChange[] | undefined;
+    const finish = (result: Omit<IActionResult, "changeId">, status: string = result.status) => {
+      const changes = result.changes ?? [];
       const reversible = status === "applied" && !!definition?.undoable;
       log("AssistedChange", {
-        changeId, action: name, parameters: declaredParameters(definition?.parameters ?? noParameters, parameters),
+        changeId, ...(confirmationId ? { confirmationId } : {}), action: name,
+        parameters: declaredParameters(definition?.parameters ?? noParameters, parameters),
         source: options.source, ...(options.turnId ? { turnId: options.turnId } : {}), status,
         ...(result.reason ? { reason: result.reason } : {}),
         changes, ...(reversible ? fromFields(changes) : {}),
       });
       this.outcomeListeners.forEach(listener => listener());
-      return result;
+      return { ...result, changeId, ...(confirmationId ? { confirmationId } : {}) };
     };
-    const refused = (reason: RefusalReason) => finish({ status: "refused", reason });
+    const unanswered = (status: "declined" | "refused", reason?: RefusalReason, logged: string = status) =>
+      finish({ status, ...(reason ? { reason } : {}), ...(shown ? { changes: shown } : {}) }, logged);
+    const refused = (reason: RefusalReason) => unanswered("refused", reason);
     const valid = definition && validateParameters(definition.parameters, parameters ?? {});
     if (!definition || !valid) return Promise.resolve(refused("invalidParameters"));
     const early = this.pending === 0 ? this.stateRefusal(name) : undefined;
@@ -95,7 +107,7 @@ export class SettingActions {
     this.pending++;
     const turn = this.queue.then(async (): Promise<IActionResult> => {
       try {
-        if (options.cancellation?.canceled) return finish({ status: "declined" }, "canceled");
+        if (options.cancellation?.canceled) return unanswered("declined", undefined, "canceled");
         const now = this.stateRefusal(name);
         if (now) return refused(now);
         let plan = definition.plan(this.stores, valid);
@@ -103,17 +115,20 @@ export class SettingActions {
         if (plan.changes.length === 0) return finish({ status: "applied", changes: [] });
         // The student applies only the changes they were shown: when the model moved on under the confirmation and
         // the plan changed, it asks again with the new changes.
-        for (;;) {
-          const shown = plan.changes;
-          const answer = await this.confirm(changeId, definition, shown, options);
-          if (answer === "canceled") return finish({ status: "declined" }, "canceled", shown);
-          if (answer === "decline") return finish({ status: "declined" }, "declined", shown);
-          if (typeof answer === "object") return finish({ status: "refused", reason: answer.refused }, "refused", shown);
+        for (let opened = 1; ; opened++) {
+          shown = plan.changes;
+          const id = `${changeId}-c${opened}`;
+          if ((options.confirm ?? "prompt") === "prompt") confirmationId = id;
+          const answer = await this.confirm(changeId, id, definition, shown, options);
+          if (answer === "canceled") return unanswered("declined", undefined, "canceled");
+          if (answer === "decline") return unanswered("declined");
+          if (typeof answer === "object") return refused(answer.refused);
           const last = this.stateRefusal(name);
           if (last) return refused(last);
           plan = definition.plan(this.stores, valid);
           if (typeof plan === "string") return refused(plan);
           if (sameChanges(plan.changes, shown)) break;
+          // The model already holds what was asked: nothing is applied, so the result lists no changes.
           if (plan.changes.length === 0) return finish({ status: "applied", changes: [] });
         }
         const fields = { assisted: true, changeId };
@@ -159,7 +174,7 @@ export class SettingActions {
     }
   }
 
-  private confirm(changeId: string, definition: IActionDefinition, changes: IActionChange[],
+  private confirm(changeId: string, confirmationId: string, definition: IActionDefinition, changes: IActionChange[],
     options: IRunOptions): Promise<Answer> {
     const mode = options.confirm ?? "prompt";
     if (mode !== "prompt") return Promise.resolve(mode);
@@ -178,7 +193,10 @@ export class SettingActions {
       const dispose = reaction(() => this.stateRefusal(name), reason => { if (reason) close({ refused: reason }); });
       this.answer = close;
       options.cancellation?.onCancel(() => close("canceled"));
-      action(() => { this.confirmation = { changeId, action: name, changes, undoable }; })();
+      const { label } = options;
+      action(() => {
+        this.confirmation = { changeId, confirmationId, action: name, changes, undoable, ...(label ? { label } : {}) };
+      })();
     });
   }
 }

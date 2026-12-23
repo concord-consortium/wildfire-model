@@ -45,13 +45,13 @@ describe("AssistConfirmation", () => {
     await screen.findByText("Start the model");
     expect(screen.getByText("This change cannot be undone.")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("assist-decline"));
-    expect(await start).toEqual({ status: "declined" });
+    expect(await start).toMatchObject({ status: "declined", confirmationId: expect.any(String) });
 
     const spark = actions.run("placeSpark", { zone: 2 }, { source: "tutor" });
     await waitFor(() => expect(changesList()).toHaveTextContent("Zone 2 sparks: 0 → 1"));
     expect(screen.getByText("This change cannot be undone.")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("assist-decline"));
-    expect(await spark).toEqual({ status: "declined" });
+    expect(await spark).toMatchObject({ status: "declined" });
   });
 
   it("declines on Escape, on the Close button and on a click outside", async () => {
@@ -59,18 +59,18 @@ describe("AssistConfirmation", () => {
     const first = actions.run("wind-speed", { value: 20 }, { source: "tutor" });
     await screen.findByRole("dialog");
     await userEvent.keyboard("{Escape}");
-    expect(await first).toEqual({ status: "declined" });
+    expect(await first).toMatchObject({ status: "declined" });
 
     const second = actions.run("wind-speed", { value: 20 }, { source: "tutor" });
     await waitFor(() => expect(actions.confirmation).not.toBeNull());
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(await second).toEqual({ status: "declined" });
+    expect(await second).toMatchObject({ status: "declined" });
 
     const third = actions.run("wind-speed", { value: 20 }, { source: "tutor" });
     await waitFor(() => expect(actions.confirmation).not.toBeNull());
     const [, container] = screen.getAllByRole("presentation");
     await userEvent.click(container);
-    expect(await third).toEqual({ status: "declined" });
+    expect(await third).toMatchObject({ status: "declined" });
   });
 
   it("closes, refused, when the model turns read-only", async () => {
@@ -78,6 +78,19 @@ describe("AssistConfirmation", () => {
     const result = actions.run("wind-speed", { value: 20 }, { source: "tutor" });
     await screen.findByRole("dialog");
     act(() => { stores.ui.readOnly = true; });
-    expect(await result).toEqual({ status: "refused", reason: "readOnly" });
+    expect(await result).toMatchObject({ status: "refused", reason: "readOnly" });
+  });
+
+  it("asks the tutor's label as its question, and the default question without one", async () => {
+    const { actions } = await createActions();
+    const labeled = actions.run("wind-speed", { value: 20 }, { source: "tutor", label: "Try a stronger wind?" });
+    expect(await screen.findByRole("dialog", { name: "Try a stronger wind?" })).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("assist-decline"));
+    await labeled;
+
+    const plain = actions.run("wind-speed", { value: 20 }, { source: "tutor" });
+    expect(await screen.findByRole("dialog", { name: "Your tutor suggests a change" })).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("assist-decline"));
+    await plain;
   });
 });

@@ -16,7 +16,7 @@ export const AssistConfirmation = observer(function AssistConfirmation({ actions
   if (confirmation) shown.current = confirmation;
   const decline = () => actions.respond("decline");
   return (
-    <Dialog open={!!confirmation} onClose={decline} title={ASSIST_CONFIRMATION_TITLE}>
+    <Dialog open={!!confirmation} onClose={decline} title={shown.current?.label ?? ASSIST_CONFIRMATION_TITLE}>
       <ul className={css.changes} data-testid="assist-changes">
         {shown.current?.changes.map(change => <li key={change.field}>{describeChange(change)}</li>)}
       </ul>

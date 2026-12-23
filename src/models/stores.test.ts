@@ -39,6 +39,6 @@ describe("stores object", () => {
     for (let i = 0; i < 50 && !actions?.confirmation; i++) await new Promise(resolve => setTimeout(resolve, 0));
     expect(actions?.confirmation?.action).toBe("wind-speed");
     actions?.respond("decline");
-    expect(await prompted).toEqual({ status: "declined" });
+    expect(await prompted).toMatchObject({ status: "declined" });
   });
 });
