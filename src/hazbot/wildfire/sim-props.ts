@@ -339,7 +339,7 @@ const DefaultVegetations: SimPropImpl<WildfireReading, WildfireDefaults> = {
 // droughtLabels[DroughtLevel.SevereDrought] (src/types.ts) — the enum label is
 // the source of truth, so no hard-coded sheet constant (per CA-3). The
 // SimulationStarted payload sets zones[].droughtLevel = droughtLabels[…]
-// (src/components/bottom-bar.tsx), so this matches the payload by construction.
+// (src/models/run-controls.ts), so this matches the payload by construction.
 const SevereDroughts: SimPropImpl<WildfireReading, WildfireDefaults> = {
   defaultValue: false,
   evaluate: (reading) => {

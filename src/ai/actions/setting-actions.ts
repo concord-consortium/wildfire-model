@@ -23,6 +23,9 @@ export interface IConfirmation {
   undoable: boolean;
 }
 
+const sameChanges = (a: IActionChange[], b: IActionChange[]) =>
+  a.length === b.length && a.every((c, i) => c.field === b[i].field && c.from === b[i].from && c.to === b[i].to);
+
 type Answer = "apply" | "decline" | "canceled" | { refused: RefusalReason };
 
 // Runs Wildfire's setting actions for any caller: the tutor's requests, window.test.actions and any later
@@ -33,6 +36,8 @@ export class SettingActions {
   @observable public applying = false;
   private answer: ((answer: Answer) => void) | null = null;
   private queue: Promise<unknown> = Promise.resolve();
+  // Requests queued or open; while any is, a new request is checked only when its turn comes, after their effects.
+  private pending = 0;
   private count = 0;
   private outcomeListeners: Array<() => void> = [];
 
@@ -85,27 +90,32 @@ export class SettingActions {
     const refused = (reason: RefusalReason) => finish({ status: "refused", reason });
     const valid = definition && validateParameters(definition.parameters, parameters ?? {});
     if (!definition || !valid) return Promise.resolve(refused("invalidParameters"));
-    const early = this.stateRefusal(name);
+    const early = this.pending === 0 ? this.stateRefusal(name) : undefined;
     if (early) return Promise.resolve(refused(early));
+    this.pending++;
     const turn = this.queue.then(async (): Promise<IActionResult> => {
       try {
         if (options.cancellation?.canceled) return finish({ status: "declined" }, "canceled");
         const now = this.stateRefusal(name);
         if (now) return refused(now);
-        const planned = definition.plan(this.stores, valid);
-        if (typeof planned === "string") return refused(planned);
-        if (planned.changes.length === 0) return finish({ status: "applied", changes: [] });
-        const answer = await this.confirm(changeId, definition, planned.changes, options);
-        // The summary keeps what the student was shown, applied or not.
-        if (answer === "canceled") return finish({ status: "declined" }, "canceled", planned.changes);
-        if (answer === "decline") return finish({ status: "declined" }, "declined", planned.changes);
-        if (typeof answer === "object") {
-          return finish({ status: "refused", reason: answer.refused }, "refused", planned.changes);
-        }
-        const last = this.stateRefusal(name);
-        if (last) return refused(last);
-        const plan = definition.plan(this.stores, valid);
+        let plan = definition.plan(this.stores, valid);
         if (typeof plan === "string") return refused(plan);
+        if (plan.changes.length === 0) return finish({ status: "applied", changes: [] });
+        // The student applies only the changes they were shown: when the model moved on under the confirmation and
+        // the plan changed, it asks again with the new changes.
+        for (;;) {
+          const shown = plan.changes;
+          const answer = await this.confirm(changeId, definition, shown, options);
+          if (answer === "canceled") return finish({ status: "declined" }, "canceled", shown);
+          if (answer === "decline") return finish({ status: "declined" }, "declined", shown);
+          if (typeof answer === "object") return finish({ status: "refused", reason: answer.refused }, "refused", shown);
+          const last = this.stateRefusal(name);
+          if (last) return refused(last);
+          plan = definition.plan(this.stores, valid);
+          if (typeof plan === "string") return refused(plan);
+          if (sameChanges(plan.changes, shown)) break;
+          if (plan.changes.length === 0) return finish({ status: "applied", changes: [] });
+        }
         const fields = { assisted: true, changeId };
         this.disarmTools(name, fields);
         this.setApplying(true);
@@ -117,6 +127,8 @@ export class SettingActions {
         return finish({ status: "applied", changes: plan.changes });
       } catch (e) {
         return finish({ status: "failed", reason: e instanceof Error ? e.message : String(e) });
+      } finally {
+        this.pending--;
       }
     });
     this.queue = turn;

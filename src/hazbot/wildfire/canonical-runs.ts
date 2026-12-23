@@ -17,9 +17,9 @@ import { WildfireReading } from "./types";
 //     terminal reading since that run's latest start was a SimulationStopped
 //     (a pause) with no SimulationEnded in between.
 //   - SimulationEnded is a definitive end. Restart / Reload / TopBarReload all
-//     log SimulationEnded *before* their reset event (bottom-bar.tsx:259/274,
-//     top-bar.tsx:21), so a reset surfaces here as an "ended" boundary and the
-//     next start is fresh.
+//     log SimulationEnded *before* their reset event (restartRun in
+//     run-controls.ts, Reload in bottom-bar.tsx, top-bar.tsx:21), so a reset
+//     surfaces here as an "ended" boundary and the next start is fresh.
 //   - A SimulationStopped that is never resumed is itself the end of its run;
 //     the run is still counted (its representative is the open run's base).
 //

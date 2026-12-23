@@ -229,13 +229,51 @@ describe("SettingActions", () => {
     expect(actions.confirmation).toBeNull();
   });
 
-  it("refuses a request on arrival without waiting behind an open confirmation", async () => {
+  it("refuses a request on arrival when nothing is queued", async () => {
     const stores = await createStores();
     const actions = new SettingActions(stores);
-    actions.run("wind-speed", { value: 20 }, { source: "tutor" });
-    await until(() => actions.confirmation !== null);
     expect(await actions.run("restart", {}, { source: "tutor" })).toEqual({ status: "refused", reason: "notStarted" });
-    expect(actions.confirmation?.action).toBe("wind-speed");
+    expect(actions.confirmation).toBeNull();
+  });
+
+  it("checks a request queued behind another when its turn comes, after the first's effect", async () => {
+    const stores = await createStores({ sparks: [] });
+    const actions = new SettingActions(stores);
+    const first = actions.run("placeSpark", { zone: 1 }, { source: "tutor" });
+    const second = actions.run("start", {}, { source: "tutor" });
+    await until(() => actions.confirmation?.action === "placeSpark");
+    actions.respond("apply");
+    expect(await first).toMatchObject({ status: "applied" });
+    await until(() => actions.confirmation?.action === "start");
+    actions.respond("apply");
+    expect(await second).toEqual({ status: "applied", changes: [{ field: "run", from: "idle", to: "running" }] });
+  });
+
+  it("asks again when the model changes the plan under an open confirmation", async () => {
+    const stores = await createStores({ sparks: [[60000, 40000]] });
+    const { simulation } = stores;
+    const actions = new SettingActions(stores);
+    simulation.start();
+    const result = actions.run("restart", {}, { source: "tutor" });
+    await until(() => actions.confirmation !== null);
+    const firstShown = actions.confirmation;
+    expect(firstShown?.changes).toEqual([{ field: "run", from: "running", to: "idle" }]);
+    // The run's wind change (config.changeWindOnDay) while the student reads the confirmation.
+    simulation.userDefinedWind = { speed: 10 * simulation.config.windScaleFactor, direction: 0 };
+    simulation.wind.speed = 20 * simulation.config.windScaleFactor;
+    simulation.wind.direction = 90;
+    actions.respond("apply");
+    await until(() => actions.confirmation !== null && actions.confirmation !== firstShown);
+    expect(simulation.simulationStarted).toBe(true);
+    const changes = [
+      { field: "run", from: "running", to: "idle" },
+      { field: "windSpeed", from: 20, to: 10 },
+      { field: "windDirection", from: 90, to: 0 },
+    ];
+    expect(actions.confirmation?.changes).toEqual(changes);
+    actions.respond("apply");
+    expect(await result).toEqual({ status: "applied", changes });
+    expect(simulation.simulationStarted).toBe(false);
   });
 
   it("disarms an armed Fire Line tool as the student's controls do, flagged as assisted", async () => {

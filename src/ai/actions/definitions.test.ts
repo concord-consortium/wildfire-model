@@ -203,7 +203,7 @@ describe("commands", () => {
     expect(changes(plan(stores, "speed", { value: stores.simulation.speedLabel }))).toEqual([]);
   });
 
-  it("start a fresh model from idle and restart a paused one to idle, with no host connected", async () => {
+  it("plan a start from idle and a restart from paused to idle, with no host connected", async () => {
     const stores = await createStores({ sparks: [[60000, 40000]] });
     expect(changes(plan(stores, "start"))).toEqual([{ field: "run", from: "idle", to: "running" }]);
     stores.simulation.start();

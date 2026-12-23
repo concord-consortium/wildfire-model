@@ -236,8 +236,9 @@ export const actionDefinitions: IActionDefinition[] = [
   {
     name: "useSetupFromRun",
     label: "Use the last run's setup",
-    description: "Restores the zones and the wind the last run started with. Sparks, fire lines and speed stay " +
-      "as they are. Only before a run, or after Restart.",
+    description: "Restores the zones and the wind the last run started with. Fire lines and speed stay as they " +
+      "are, and so do sparks, except that a smaller zone count removes the sparks beyond it, last placed first. " +
+      "Only before a run, or after Restart.",
     parameters: noParameters,
     declare: () => noParameters,
     undoable: true,
@@ -253,8 +254,9 @@ export const actionDefinitions: IActionDefinition[] = [
   {
     name: "placeSpark",
     label: "Place a spark",
-    description: "Places a spark at the center of a zone. One spark per zone in all. Only before a run, or after " +
-      "Restart. It cannot be undone; the student's Clear All removes every spark.",
+    description: "Places a spark at the center of a zone, the same point each time. The model holds as many " +
+      "sparks as zones, in any zones. Only before a run, or after Restart. It cannot be undone; the student's " +
+      "Clear All removes every spark.",
     parameters: zoneOnly(),
     declare: ({ simulation }) => zoneOnly(simulation.zonesCount),
     undoable: false,
