@@ -9,6 +9,7 @@ import { log } from "../../log";
 import { actionDefinitions, IActionDefinition } from "./definitions";
 import { SettingActions } from "./setting-actions";
 import type { IActionCancellation } from "./types";
+import { _resetAnalysisEngineForTests } from "../../hazbot/wildfire/engine-singleton";
 
 jest.mock("../../log", () => ({ log: jest.fn() }));
 // The jsdom suite cannot derive a heightmap from zones, so terrain changes load no elevation.
@@ -362,6 +363,25 @@ describe("SettingActions", () => {
     expect(declared.filter(d => d.kind === "command").map(d => d.name))
       .toEqual(expect.arrayContaining(["placeSpark", "start", "restart", "useSetupFromRun"]));
     expect(declared.every(d => d.kind === "setting" || d.kind === "command")).toBe(true);
+  });
+
+  it("runs an action it does not declare, as window.test.actions does", async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      value: new URL("https://wildfire-model.unexisting.url.com/?hazbotRules=25"), writable: true,
+    });
+    _resetAnalysisEngineForTests();
+    try {
+      const stores = await createStores({ sparks: [] });
+      const actions = new SettingActions(stores);
+      expect(actions.declarations().map(d => d.name)).not.toContain("placeSpark");
+      expect(await actions.run("placeSpark", { zone: 1 }, { source: "test", confirm: "apply" }))
+        .toMatchObject({ status: "applied" });
+      expect(stores.simulation.sparks).toHaveLength(1);
+    } finally {
+      Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+      _resetAnalysisEngineForTests();
+    }
   });
 
   it("disarms an armed Fire Line tool as the student's controls do, flagged as assisted", async () => {

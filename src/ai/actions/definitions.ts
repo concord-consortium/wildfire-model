@@ -10,6 +10,7 @@ import { IObjectSchema, ValueSchema } from "./schema";
 import { applySetup, setupChanges, wholeDegrees, windMph } from "./setup";
 import { zoneBounds, zonePoint } from "./zone-geometry";
 import { runPhase } from "../../run-state";
+import { ruleSetUses } from "../../hazbot/wildfire";
 import type { IActionChange, RefusalReason } from "./types";
 
 export type LogFields = Record<string, unknown>;
@@ -258,7 +259,8 @@ export const actionDefinitions: IActionDefinition[] = [
       "sparks as zones, in any zones. Only before a run, or after Restart. It cannot be undone; the student's " +
       "Clear All removes every spark.",
     parameters: zoneOnly(),
-    declare: ({ simulation }) => zoneOnly(simulation.zonesCount),
+    // A tutor's spark goes at the zone's center, never at the peak or valley SparksAtTopAndBottom grades.
+    declare: ({ simulation }) => ruleSetUses("SparksAtTopAndBottom") ? null : zoneOnly(simulation.zonesCount),
     undoable: false,
     check: stores => setupCheck(stores) ?? (stores.simulation.remainingSparks <= 0 ? "noSparksLeft" : undefined),
     plan: (stores, { zone }) => {
@@ -287,7 +289,9 @@ export const actionDefinitions: IActionDefinition[] = [
       "resumes. Only during a run, after the fire line delay, with no other fire line waiting to be built. " +
       "It cannot be undone.",
     parameters: zoneOnly(),
-    declare: ({ simulation }) => simulation.config.fireLineAvailable ? zoneOnly(simulation.zonesCount) : null,
+    // Not offered to the tutor: the fire spreads while the student reads the confirmation, and the line's place is
+    // fixed rather than chosen against the fire front.
+    declare: () => null,
     undoable: false,
     check: ({ simulation }) =>
       interventionCheck(simulation, simulation.config.fireLineAvailable, simulation.canAddFireLineMarker),
@@ -327,7 +331,8 @@ export const actionDefinitions: IActionDefinition[] = [
     description: "Drops water from a helicopter at the center of a zone, at once. Only during a run, after the " +
       "helitack delay. It cannot be undone.",
     parameters: zoneOnly(),
-    declare: ({ simulation }) => simulation.config.helitackAvailable ? zoneOnly(simulation.zonesCount) : null,
+    // Not offered to the tutor, for the same reasons as placeFireLine.
+    declare: () => null,
     undoable: false,
     check: ({ simulation }) =>
       interventionCheck(simulation, simulation.config.helitackAvailable, simulation.canUseHelitack),

@@ -120,6 +120,11 @@ export function getDerivedRangeCc(): number {
   return rangeCcMemo;
 }
 
+// Whether the active rule set's categories use this sim-prop, false with no rule set.
+export function ruleSetUses(simProp: keyof typeof simProps): boolean {
+  return !!getAnalysisEngine()?.references(simProp);
+}
+
 export interface RequestedPresetInfo {
   preset: string;       // the verbatim URL `preset` value
   recognized: boolean;  // matched a key in src/presets.ts (false → silent base-config fallback)

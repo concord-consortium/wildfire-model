@@ -7,6 +7,7 @@ import { DroughtLevel, TerrainType, Vegetation } from "../../types";
 import { log } from "../../log";
 import { actionDefinitions, IPlan } from "./definitions";
 import { zonePoint } from "./zone-geometry";
+import { _resetAnalysisEngineForTests } from "../../hazbot/wildfire/engine-singleton";
 
 jest.mock("../../log", () => ({ log: jest.fn() }));
 // The jsdom suite cannot derive a heightmap from zones, so terrain changes load no elevation.
@@ -47,7 +48,7 @@ const changes = (planned: IPlan | string) => typeof planned === "string" ? plann
 const declaredValues = (stores: IStores, name: string) =>
   (definition(name).declare(stores)?.properties.value as { enum: string[] }).enum;
 
-const COMMANDS = ["useSetupFromRun", "placeSpark", "placeFireLine", "dropHelitack", "start", "restart"];
+const COMMANDS = ["useSetupFromRun", "placeSpark", "start", "restart"];
 
 describe("declarations", () => {
   it("follow the zone count, with terrain only for two zones", async () => {
@@ -61,6 +62,9 @@ describe("declarations", () => {
     ]));
     expect(two.filter(name => !COMMANDS.includes(name))).toHaveLength(10);
     expect(two.some(name => name.startsWith("zone3-"))).toBe(false);
+    expect(stores.simulation.config.fireLineAvailable && stores.simulation.config.helitackAvailable).toBe(true);
+    expect(two).not.toContain("placeFireLine");
+    expect(two).not.toContain("dropHelitack");
 
     await apply(stores, "zone-count", { value: 3 });
     const three = declared(stores);
@@ -72,7 +76,6 @@ describe("declarations", () => {
   it("follow the author's flags", async () => {
     const stores = await createStores({
       elevation: [[0]], zonesCount: 2, forestWithSuppressionAvailable: false, severeDroughtAvailable: false,
-      fireLineAvailable: false, helitackAvailable: false,
       zones: [
         { terrainType: TerrainType.Mountains, vegetation: Vegetation.Forest, droughtLevel: DroughtLevel.MildDrought },
         { terrainType: TerrainType.Plains, vegetation: Vegetation.Grass, droughtLevel: DroughtLevel.MildDrought },
@@ -81,14 +84,34 @@ describe("declarations", () => {
     const names = declared(stores);
     expect(names).not.toContain("zone-count");
     expect(names.some(name => name.endsWith("-terrain"))).toBe(false);
-    expect(names).not.toContain("placeFireLine");
-    expect(names).not.toContain("dropHelitack");
     expect(declaredValues(stores, "zone1-vegetation")).toEqual(["Shrub", "Forest"]);
     expect(declaredValues(stores, "zone1-drought")).not.toContain("Severe Drought");
     expect(definition("placeSpark").declare(stores)?.properties.zone).toMatchObject({ maximum: 2 });
 
     const locked = await createStores({ droughtIndexLocked: true });
     expect(declared(locked).some(name => name.endsWith("-drought"))).toBe(false);
+  });
+
+  describe("with a Hazbot rule set", () => {
+    const originalLocation = window.location;
+    const setUrl = (search: string) => {
+      Object.defineProperty(window, "location", {
+        value: new URL(`https://wildfire-model.unexisting.url.com/${search}`), writable: true,
+      });
+      _resetAnalysisEngineForTests();
+    };
+    afterEach(() => {
+      Object.defineProperty(window, "location", { value: originalLocation, writable: true });
+      _resetAnalysisEngineForTests();
+    });
+
+    it("leave out placeSpark where the rules grade sparks at the top and bottom", async () => {
+      const stores = await createStores({ zonesCount: 2 });
+      setUrl("?hazbotRules=25");
+      expect(declared(stores)).not.toContain("placeSpark");
+      setUrl("?hazbotRules=23");
+      expect(declared(stores)).toContain("placeSpark");
+    });
   });
 
   it("offer each zone's vegetation for its current terrain", async () => {
