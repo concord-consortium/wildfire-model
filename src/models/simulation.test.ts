@@ -228,6 +228,51 @@ describe("SimulationModel", () => {
     expect(sim.engine?.wind.speed).toBe(bewUserWindSpeed); // model units
   });
 
+  describe("lastRunSetup", () => {
+    const createSim = async () => {
+      const sim = new SimulationModel({
+        modelWidth: 100000, modelHeight: 100000, gridWidth: 5, sparks: [[50000, 50000]], zoneIndex: [[0]],
+        elevation: [[0]], unburntIslands: [[1]], unburntIslandProbability: 1, riverData: null,
+      });
+      await sim.dataReadyPromise;
+      return sim;
+    };
+
+    it("is recorded when a run starts fresh, not when a paused run resumes", async () => {
+      const sim = await createSim();
+      expect(sim.lastRunSetup).toBeUndefined();
+      sim.setWindSpeed(3);
+      sim.start();
+      const recorded = sim.lastRunSetup;
+      expect(recorded?.windSpeed).toBe(3);
+      sim.stop();
+      sim.setWindSpeed(5);
+      sim.start();
+      expect(sim.lastRunSetup).toBe(recorded);
+    });
+
+    it("is replaced by the next fresh run's setup after Restart", async () => {
+      const sim = await createSim();
+      sim.setWindSpeed(3);
+      sim.start();
+      sim.restart();
+      sim.setWindSpeed(5);
+      sim.start();
+      expect(sim.lastRunSetup?.windSpeed).toBe(5);
+    });
+
+    it("survives restart() and reload()", async () => {
+      const sim = await createSim();
+      sim.start();
+      const recorded = sim.lastRunSetup;
+      sim.restart();
+      expect(sim.lastRunSetup).toBe(recorded);
+      sim.reload();
+      await sim.dataReadyPromise;
+      expect(sim.lastRunSetup).toBe(recorded);
+    });
+  });
+
   it("restart() preserves setupChanged", async () => {
     const sim = new SimulationModel({
       modelWidth: 100000,

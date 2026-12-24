@@ -11,7 +11,7 @@ import { WildfireDefaults } from "./types";
 // One zone default is emitted per populated entry of the config.zones tuple,
 // in tuple order, independent of zonesCount (Requirement 3). Enum values are
 // converted to the same string labels the SimulationStarted payload uses
-// (terrainLabels / vegetationLabels / droughtLabels — bottom-bar.tsx) so the
+// (terrainLabels / vegetationLabels / droughtLabels in run-controls.ts) so the
 // set* factor-variable comparisons are like-for-like.
 //
 // No defensive validation, by design (see requirements.md Technical Notes).

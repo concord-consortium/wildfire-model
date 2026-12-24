@@ -3,6 +3,10 @@ import { UIModel } from "./ui";
 import { DroughtLevel, TerrainType, Vegetation } from "../types";
 import { ChartStore } from "./chart-store";
 import { log } from "../log";
+import { zoneBounds as zoneBoundsOf } from "../ai/actions/zone-geometry";
+import { SettingActions } from "../ai/actions/setting-actions";
+import { setSettingActions } from "../ai/actions/instance";
+import type { ConfirmMode } from "../ai/actions/types";
 
 export interface IStores {
   simulation: SimulationModel;
@@ -34,36 +38,17 @@ export const createStores = (): IStores => {
   (window as any).DroughtLevel = DroughtLevel;
   (window as any).Vegetation = Vegetation;
   (window as any).TerrainType = TerrainType;
-  (window as any).test = createTestHelpers(simulation, ui);
-  return {
-    simulation,
-    ui,
-    chartStore: new ChartStore()
-  };
+  const stores: IStores = { simulation, ui, chartStore: new ChartStore() };
+  const actions = new SettingActions(stores);
+  setSettingActions(actions);
+  (window as any).test = createTestHelpers(simulation, ui, actions);
+  return stores;
 };
 
 // Test helpers exposed on window.test so Playwright / browser-console tests can place sparks,
 // fire-line endpoints, and helitack drops by zone index without simulating canvas raycasts.
-const createTestHelpers = (simulation: SimulationModel, ui: UIModel) => {
-  const zoneBounds = (zoneIdx: number) => {
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, count = 0;
-    for (const cell of simulation.cells) {
-      if (cell.zoneIdx !== zoneIdx) continue;
-      if (cell.x < minX) minX = cell.x;
-      if (cell.x > maxX) maxX = cell.x;
-      if (cell.y < minY) minY = cell.y;
-      if (cell.y > maxY) maxY = cell.y;
-      count++;
-    }
-    if (count === 0) return null;
-    const cs = simulation.config.cellSize;
-    return {
-      minX: minX * cs, maxX: maxX * cs,
-      minY: minY * cs, maxY: maxY * cs,
-      centerX: ((minX + maxX) / 2) * cs,
-      centerY: ((minY + maxY) / 2) * cs
-    };
-  };
+const createTestHelpers = (simulation: SimulationModel, ui: UIModel, actions: SettingActions) => {
+  const zoneBounds = (zoneIdx: number) => zoneBoundsOf(simulation, zoneIdx);
   return {
     // Reset Hazbot's per-category feedback levels without a page reload or a Clear All,
     // so a validation walk can check the last level on one category and then move to the next
@@ -99,6 +84,12 @@ const createTestHelpers = (simulation: SimulationModel, ui: UIModel) => {
       });
     },
     zoneBounds,
+    // Runs a setting action as the tutor's requests do, with the same checks, dialog and logs (source "test").
+    actions: {
+      run: (name: string, parameters: unknown = {}, { confirm = "prompt" }: { confirm?: ConfirmMode } = {}) =>
+        actions.run(name, parameters, { source: "test", confirm }),
+      list: () => actions.declarations(),
+    },
     // Slot populated by BottomBar.componentDidMount; typed as `any` to avoid
     // importing the BottomBar component here, which would cycle via
     // base.ts -> stores.ts.

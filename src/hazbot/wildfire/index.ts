@@ -2,6 +2,7 @@ export {
   getAnalysisEngine,
   buildAnalysisEngineActivatedPayload,
   getDerivedRangeCc,
+  ruleSetUses,
   getRequestedPresetInfo,
   buildPresetDiagnostics,
   buildFeedbackLevelDiagnostics,

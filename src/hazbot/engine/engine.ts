@@ -84,6 +84,11 @@ export class Engine<TReading extends BaseReading, TDefaults = unknown> {
   // "witness" reading for sim-props that bind via WITH). Returns undefined when no
   // run-start reading has been recorded yet. Walks backwards so we stop at the first
   // match instead of scanning the full readings array.
+  // Whether some category expression names this factor variable or sim-prop.
+  references(name: string): boolean {
+    return this.referencedImplNames.has(name);
+  }
+
   get latestRunStartReading(): TReading | undefined {
     if (!this.runStartTriggers || this.runStartTriggers.length === 0) {
       return this.readings.length > 0 ? this.readings[this.readings.length - 1] : undefined;

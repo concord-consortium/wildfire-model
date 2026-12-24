@@ -12,6 +12,7 @@ import { hazbotChatMode } from "../hazbot/wildfire/hazbot-mode";
 import { IAiTurnPort, setAiTurnPort } from "../ai/ai-turn";
 import { HAZBOT_CHAT_PENDING, HAZBOT_TARGET_ID } from "./use-hazbot-chat";
 import { AI_FEEDBACK_ITEMS_KEY } from "../ai-context";
+import { getSettingActions } from "../ai/actions/instance";
 
 jest.mock("@concord-consortium/coachmarks", () => ({ createCoachmarksEngine: jest.fn() }));
 jest.mock("../hazbot/wildfire", () => ({ ...jest.requireActual("../hazbot/wildfire"), getAnalysisEngine: jest.fn() }));
@@ -66,8 +67,11 @@ it("asks the tutor with Hazbot's context, shows the pending line, then the reply
   const stores = setup();
   click();
   expect(port.startTurn).toHaveBeenCalledWith({ text: undefined, targetId: HAZBOT_TARGET_ID, context: {
+    ...getSettingActions()?.settingValues(),
     hazbot: { ruleSetId: "23", categoryId: 1 }, [AI_FEEDBACK_ITEMS_KEY]: ["Did not run", "Run it!"],
+    simulation: { state: "Run: idle. Setup panel closed. Sparks: 0, 0, 0" },
   } });
+  expect(getSettingActions()?.settingValues()).toHaveProperty("wind-speed", 0);
   expect(logged("HazbotChatTurnRequested")).toEqual([{ ruleSetId: "23", categoryId: 1, feedbackLevel: 1 }]);
   act(() => { jest.advanceTimersByTime(400); });
   expect(cm.highlight.mock.calls.map(c => c[0].popover.description)).toEqual([HAZBOT_CHAT_PENDING]);

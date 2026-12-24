@@ -10,6 +10,7 @@ import {
 import { terrainPanelStepNames, TerrainPanelStepValue } from "../models/terrain-panel-steps";
 import { HAZBOT_ARROW, HAZBOT_TOUR_POPOVER_OFFSET } from "../hazbot/wildfire/coach-mark-style";
 import { log } from "../log";
+import { getSettingActions } from "../ai/actions/instance";
 import {
   buildGuidanceTargets, GuidanceStores, guidanceTargetSpecs, isOfferedTargetId, ITargetSpec, shownPanelStep
 } from "./targets";
@@ -50,8 +51,10 @@ interface IActiveStep {
 
 export class GuidanceController {
   private active: IActiveStep | null = null;
-  // A step that arrived over Hazbot's chat bubble, shown when Hazbot closes.
+  // A step that arrived over Hazbot's chat bubble or a setting-change confirmation, shown when it closes.
   private waiting: IShowGuidanceStepMessage | null = null;
+  // True when the waiting step met Hazbot's chat bubble: it then waits until Hazbot closes, whatever Hazbot shows.
+  private waitingBehindHazbot = false;
   private disposers: Array<() => void> = [];
 
   constructor(private stores: GuidanceStores, private port: IGuidancePort) {}
@@ -71,7 +74,12 @@ export class GuidanceController {
         else if (this.waiting) setTimeout(() => this.releaseWaiting());
       }
     );
-    this.disposers.push(targetsReaction, hazbotReaction,
+    // A step that arrived while the student was deciding on a setting change shows once they have answered.
+    const confirmationReaction = reaction(
+      () => this.confirmationOpen(),
+      open => { if (!open && this.waiting) setTimeout(() => this.releaseWaiting()); }
+    );
+    this.disposers.push(targetsReaction, hazbotReaction, confirmationReaction,
       this.port.onStep(step => this.showStep(step)),
       this.port.onEndStep(({ stepId }) => {
         if (this.waiting?.stepId === stepId) this.waiting = null;
@@ -98,6 +106,11 @@ export class GuidanceController {
       this.port.report({ stepId, status: "cannotShow", reason: "readOnly" });
       return;
     }
+    // The panel refusals are checked when a confirmation closes: applying the change (a Restart) can clear them.
+    if (this.confirmationOpen()) {
+      this.hold(step);
+      return;
+    }
     const spec = guidanceTargetSpecs[targetId];
     const panelStep = spec.panelStep?.(this.stores);
     const refusal = panelStep !== undefined ? this.panelRefusal(panelStep) : null;
@@ -106,8 +119,7 @@ export class GuidanceController {
       return;
     }
     if (this.chatBubbleOpen()) {
-      this.waiting = step;
-      this.port.report({ stepId, status: "waiting" });
+      this.hold(step);
       return;
     }
     if (panelStep !== undefined) {
@@ -121,15 +133,32 @@ export class GuidanceController {
     this.draw(step, spec);
   }
 
+  private hold(step: IShowGuidanceStepMessage) {
+    this.waiting = step;
+    this.waitingBehindHazbot = this.chatBubbleOpen();
+    this.port.report({ stepId: step.stepId, status: "waiting" });
+  }
+
   private chatBubbleOpen() {
     const { ui } = this.stores;
     return ui.showHazbotFeedback && ui.hazbotBubble === "chat";
   }
 
-  // Shows the waiting step, checked again as if it had just arrived. If Hazbot has opened again since the
-  // release was scheduled, the step keeps waiting for the next close.
+  private confirmationOpen() {
+    const actions = getSettingActions();
+    return !!actions?.confirmation || !!actions?.applying;
+  }
+
+  // Shows the waiting step, checked again as if it had just arrived. If what held it is up again by the time the
+  // release runs (a confirmation, Hazbot for a step that met its chat bubble, or the chat bubble itself), the step
+  // keeps waiting for the next close.
   private releaseWaiting() {
-    if (this.stores.ui.showHazbotFeedback) return;
+    const { ui } = this.stores;
+    if (this.confirmationOpen()) return;
+    if (ui.showHazbotFeedback && (this.waitingBehindHazbot || this.chatBubbleOpen())) {
+      this.waitingBehindHazbot = true;
+      return;
+    }
     const step = this.waiting;
     this.waiting = null;
     if (step) this.showStep(step);

@@ -18,7 +18,7 @@ import { Vegetation } from "../../types";
 // the SAME config object that produced the payload.
 //
 // The failure this exists to catch is divergent label formatting between
-// bottom-bar.tsx (which builds SimulationStarted.zones from vegetationLabels /
+// run-controls.ts (which builds SimulationStarted.zones from vegetationLabels /
 // terrainLabels / droughtLabels) and derive-defaults.ts (which builds the defaults
 // from the same maps). Because anyZoneDiffers reports a difference on ANY unequal
 // string, a mismatch makes VegetationSet / DroughtLevelSet permanently TRUE rather

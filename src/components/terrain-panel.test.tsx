@@ -493,6 +493,20 @@ describe("setupChanged", () => {
     expect(stores.simulation.setupChanged).toBe(true);
   });
 
+  it("shows a wind changed while it was closed, and saving without edits keeps it", async () => {
+    stores.ui.showTerrainUI = false;
+    render(
+      <Provider stores={stores}>
+        <TerrainPanel />
+      </Provider>
+    );
+    act(() => stores.simulation.replaceWind(4, 90));
+    act(() => { stores.ui.showTerrainUI = true; });
+    await goToWindPanel();
+    await clickOk();
+    expect(stores.simulation.wind).toEqual({ speed: 4, direction: 90 });
+  });
+
   it("(f) change wind speed, click OK! — setupChanged becomes true", async () => {
     render(
       <Provider stores={stores}>

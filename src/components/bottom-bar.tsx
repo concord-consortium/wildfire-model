@@ -2,7 +2,6 @@ import { inject, observer } from "mobx-react";
 import { reaction, IReactionDisposer } from "mobx";
 import React from "react";
 import { BaseComponent, IBaseProps } from "./base";
-import { droughtLabels, terrainLabels, vegetationLabels } from "../types";
 import CCLogo from "../assets/cc-logo.svg";
 import CCLogoSmall from "../assets/cc-logo-small.svg";
 import screenfull from "screenfull";
@@ -31,6 +30,7 @@ import { APP_RULES_VERSION, getAnalysisEngine } from "../hazbot/wildfire";
 import { hazbotAvailable } from "../hazbot/wildfire/hazbot-available";
 import { HazbotButton } from "./hazbot-button";
 import { cancelFireLinePlacement } from "../models/fire-line-placement";
+import { restartRun, startOrPause } from "../models/run-controls";
 import { SpeedControl } from "./speed-control";
 import { bottomBarLabels } from "./bottom-bar-labels";
 
@@ -279,74 +279,11 @@ export class BottomBar extends BaseComponent<IProps, IState> {
   };
 
   public handleStart = () => {
-    const { ui, simulation } = this.stores;
-    if (simulation.simulationRunning) {
-      simulation.stop();
-      log("SimulationStopped", {
-        outcome: simulation.getOutcomeData(this.stores.chartStore)
-      });
-    } else {
-      // Must precede buildStartReadingData() below: that snapshot is what
-      // SimulationStarted reports and what the rulesets read for fire line use, so
-      // cancelling after it would log a fire line this run never builds.
-      cancelFireLinePlacement(simulation, ui, "start");
-      ui.interaction = null;
-      ui.showTerrainUI = false;
-      // WM-6: clear any stale arm before the next run so the pulse re-arms only
-      // when this run completes.
-      ui.hazbotPulseArmed = false;
-
-      // Build config snapshot, replacing large arrays with metadata
-      const config = simulation.config;
-      const configSnapshot: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(config)) {
-        if (Array.isArray(value) && value.length > 0 && Array.isArray(value[0])) {
-          configSnapshot[key] = `2D array [${value.length}x${(value[0] as unknown[]).length}]`;
-        } else {
-          configSnapshot[key] = value;
-        }
-      }
-      if (typeof config.elevation === "string") configSnapshot.elevation = config.elevation;
-      if (typeof config.unburntIslands === "string") configSnapshot.unburntIslands = config.unburntIslands;
-      if (typeof config.zoneIndex === "string") configSnapshot.zoneIndex = config.zoneIndex;
-
-      // Runtime state not in config (sparks carry their localized TPI; markers keep
-      // cell.elevation). zones / wind / towns stay inline. heightmapMaxElevation and
-      // tpiBands are already in configSnapshot via the generic config loop above;
-      // translate() forwards both heightmapMaxElevation and tpiMarginFraction (which
-      // together set the predicate's decision margin) to SparksAtTopAndBottom.
-      const startData = simulation.buildStartReadingData();
-      configSnapshot.sparks = startData.sparks;
-      configSnapshot.fireLineMarkers = startData.fireLineMarkers;
-      configSnapshot.zones = simulation.zones.map(z => ({
-        vegetation: vegetationLabels[z.vegetation],
-        terrainType: terrainLabels[z.terrainType],
-        droughtLevel: droughtLabels[z.droughtLevel]
-      }));
-      configSnapshot.wind = {
-        speed: simulation.wind.speed,
-        direction: simulation.wind.direction,
-        scaleFactor: config.windScaleFactor
-      };
-      configSnapshot.towns = config.towns;
-      configSnapshot.speedMultiplier = simulation.speedMultiplier;
-      configSnapshot.speedLabel = simulation.speedLabel;
-
-      log("SimulationStarted", configSnapshot);
-      simulation.start();
-    }
+    startOrPause(this.stores);
   };
 
   public handleRestart = () => {
-    const { simulation, ui } = this.stores;
-    if (simulation.simulationStarted) {
-      logSimulationEnded(this.stores, "SimulationRestarted");
-    }
-    this.stores.chartStore.reset();
-    cancelFireLinePlacement(simulation, ui, "restart");
-    ui.interaction = null;
-    simulation.restart();
-    log("SimulationRestarted");
+    restartRun(this.stores);
   };
 
   public handleClearAll = () => {

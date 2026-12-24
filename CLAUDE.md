@@ -6,6 +6,7 @@ Project-specific notes for working in this repo. Conventions, gotchas, and tools
 
 - [src/](src/) — application source (React + MobX + Three.js via react-three-fiber)
 - [src/guidance/](src/guidance/): the guidance targets Wildfire declares to the host and the controller that draws the host's highlight and tour steps with coach marks ([docs/guidance.md](docs/guidance.md))
+- [src/ai/actions/](src/ai/actions/): the setting actions a tutor can ask Wildfire to apply, each confirmed by the student, and the runner that queues them ([docs/setting-actions.md](docs/setting-actions.md))
 - [src/hazbot/](src/hazbot/) — analysis engine that classifies user behavior into pedagogical categories (the "Hazbot")
 - [src/hazbot/rule-sets/](src/hazbot/rule-sets/) — numbered TypeScript files (`23.ts`, `24.ts`, ...). Each defines factor variables + categories for one ruleset
 - [src/hazbot/engine/sidebar/](src/hazbot/engine/sidebar/) — dev sidebar that surfaces factor variables and category state in the running app
@@ -95,6 +96,15 @@ Call them via `browser_evaluate`:
   window.test.placeSparkInZone(1);
 }
 ```
+
+`window.test.actions` runs the tutor's setting actions directly, with the same checks, confirmation dialog and logs ([docs/setting-actions.md](docs/setting-actions.md)):
+
+```js
+window.test.actions.list()                                                    // the declarations the host would receive
+window.test.actions.run("zone2-vegetation", { value: "Forest" }, { confirm: "apply" })
+```
+
+`confirm` is `"prompt"` (the default: the dialog opens and waits for Apply or Not now), `"apply"` or `"decline"`. It logs the student-control events with `assisted: true` and an `AssistedChange`, so Hazbot validation walks keep using the zone helpers above to stand in for the student. Requests run one at a time: a `run(..., { confirm: "apply" })` made while a prompted dialog is open resolves only after that dialog is answered, so a walk answers it first (its Apply or Not now button).
 
 For everything else (terrain setup dialog, drought sliders, Start/Restart buttons), normal `browser_click` on labeled elements works fine — `getByText('Medium Drought')`, `getByTestId('start-button')`, etc.
 

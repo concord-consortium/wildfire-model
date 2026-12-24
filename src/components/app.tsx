@@ -9,6 +9,8 @@ import { BottomBar } from "./bottom-bar";
 import { FireIntensityScale } from "./fire-intensity-scale";
 import { useStores } from "../use-stores";
 import { TopBar } from "./top-bar/top-bar";
+import { AssistConfirmation } from "./assist/assist-confirmation";
+import { getSettingActions } from "../ai/actions/instance";
 import { AboutDialogContent } from "./top-bar/about-dialog-content";
 import { ShareDialogContent } from "./top-bar/share-dialog-content";
 import { CameraSettingsPanel } from "./camera-settings-panel/camera-settings-panel";
@@ -82,6 +84,7 @@ export const AppComponent = observer(function WrappedComponent() {
 
   useFireLinePlacementCancel();
 
+  const actions = getSettingActions();
   const config = simulation.config;
   // Convert time from minutes to days.
   const timeInDays = Math.floor(simulation.time / 1440);
@@ -95,6 +98,7 @@ export const AppComponent = observer(function WrappedComponent() {
       onMouseLeave={handleMouseLeave}
     >
       <TopBar projectName="Wildfire Explorer" aboutContent={<AboutDialogContent />} shareContent={<ShareDialogContent />} />
+      {actions && <AssistConfirmation actions={actions} />}
       {config.cameraSettings && <CameraSettingsPanel />}
       { showModelScale &&
         <div className={css.modelInfo}>

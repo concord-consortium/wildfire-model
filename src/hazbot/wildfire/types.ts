@@ -37,7 +37,7 @@ export interface WildfireReading extends BaseReading {
 }
 
 // One endpoint of a fire line drawn during a run. Matches the SimulationStarted
-// payload built in src/components/bottom-bar.tsx (x / y normalized to the model
+// payload built in src/models/run-controls.ts (x / y normalized to the model
 // extent; elevation from the cell under the marker).
 export interface WildfireFireLineMarker {
   x: number;

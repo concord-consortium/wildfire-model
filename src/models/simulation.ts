@@ -6,6 +6,7 @@ import { ISimulationConfig, IUrlConfig, getResolvedConfig } from "../config";
 import { Vector2 } from "three";
 import { getElevationData, getRiverData, getUnburntIslandsData, getZoneIndex } from "./utils/data-loaders";
 import { Zone } from "./zone";
+import { captureRunSetup, IRunSetup } from "./run-setup";
 import { FireEngine } from "./engine/fire-engine";
 import { getGridIndexForLocation, forEachPointBetween, dist } from "./utils/grid-utils";
 
@@ -119,6 +120,9 @@ export class SimulationModel {
   @observable public restoredRunEnded = false;
 
   @observable public speedIndex = DEFAULT_SPEED_INDEX;
+  // The setup of the last run started fresh (not a resume) in this page visit; undefined until one starts.
+  // Restart and Clear All keep it.
+  public lastRunSetup: IRunSetup | undefined = undefined;
 
   // Kept because the markers are consumed when a line is built; a saved run replays these.
   public fireLineSegments: Array<[number, number, number, number]> = [];
@@ -463,6 +467,7 @@ export class SimulationModel {
     }
     this.simulationEndedLogged = false;
     if (!this.simulationStarted) {
+      this.lastRunSetup = captureRunSetup(this);
       this.simulationStarted = true;
     }
     if (!this.engine) {
@@ -805,6 +810,12 @@ export class SimulationModel {
 
   @action.bound public setWindSpeed(speed: number) {
     this.wind.speed = speed;
+  }
+
+  // A new object, so a view that copies the wind while closed (the setup panel) picks up the change. Only between
+  // runs: a running engine shares the object.
+  @action.bound public replaceWind(speed: number, direction: number) {
+    this.wind = { speed, direction };
   }
 
   @action.bound public updateZones(zones: Zone[], zoneIndex?: number[][] | string) {

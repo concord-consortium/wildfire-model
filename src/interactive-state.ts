@@ -11,7 +11,8 @@ import { getAnalysisEngine } from "./hazbot/wildfire";
 import { hazbotAvailable } from "./hazbot/wildfire/hazbot-available";
 import { buildWildfireAiContext, pushWildfireAiContext } from "./ai-context";
 import { startRunTracker } from "./run-state";
-import { hazbotChatMode } from "./hazbot/wildfire/hazbot-mode";
+import { getSettingActions } from "./ai/actions/instance";
+import { connectAiConversation } from "./ai/connect-ai";
 import { log } from "./log";
 import { GuidanceController, hostGuidancePort } from "./guidance/guidance-controller";
 
@@ -26,10 +27,10 @@ const sendState = (ui: UIModel, state: ISavedRunState) => {
 
 // Every feature Wildfire supports, in one message: the host reads each supportedFeatures message whole,
 // so a second message without a flag would withdraw it. Without the Hazbot button nothing can unlock, so
-// the host must not be told Wildfire gates; the tutor is asked for context only in Hazbot's chat mode.
+// the host must not be told Wildfire gates.
 const supportedFeatures = (ui: UIModel, { mode, hostFeatures }: InitMessage): ISupportedFeatures => {
   const hazbot = mode === "runtime" && hazbotAvailable(getAnalysisEngine(), ui.readOnly);
-  const aiConversation = hazbot && hazbotChatMode() && !!hostFeatures?.aiConversation;
+  const aiConversation = mode === "runtime" && !!hostFeatures?.aiConversation;
   return {
     ...(hazbot ? { questionGating: true } : {}),
     ...(aiConversation ? { aiConversation: true } : {}),
@@ -66,6 +67,8 @@ export const initInteractiveState = async (stores: IStores) => {
     if (features.questionGating) restoreQuestionGating(ui, initMessage.interactiveState);
     if (features.aiConversation) {
       setAiContextHandler(() => buildWildfireAiContext(stores).context);
+      const actions = getSettingActions();
+      if (actions) connectAiConversation(stores, actions);
     }
     return;
   }
@@ -104,14 +107,14 @@ export const saveRun = (stores: IStores, endReason: string) => {
 
 // Must run before the caller resets the model. Only a run's first end is saved: the Restart,
 // Clear All or reload that follows a burn-out logs the same run again.
-export const logSimulationEnded = (stores: IStores, reason: string) => {
+export const logSimulationEnded = (stores: IStores, reason: string, extra?: Record<string, unknown>) => {
   const { simulation, chartStore } = stores;
   const firstEnd = simulation.simulationStarted && !simulation.simulationEndedLogged;
   simulation.simulationEndedLogged = true;
   if (simulation.simulationStarted) {
     chartStore.recordCurrentHourIfMissing(simulation);
   }
-  log("SimulationEnded", { reason, outcome: simulation.getOutcomeData(chartStore) });
+  log("SimulationEnded", { reason, outcome: simulation.getOutcomeData(chartStore), ...extra });
   if (firstEnd) {
     saveRun(stores, reason);
   }

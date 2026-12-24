@@ -1,0 +1,23 @@
+@import "../common.scss";
+
+.question {
+  margin: 0.5em 0 0;
+  overflow-wrap: anywhere;
+}
+
+.changes {
+  list-style: none;
+  margin: 0.75em 0;
+  padding: 0;
+
+  li + li {
+    margin-top: 0.25em;
+  }
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5em;
+  margin-top: 1em;
+}

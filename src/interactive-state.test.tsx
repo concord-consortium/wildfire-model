@@ -5,8 +5,8 @@ import { Provider } from "mobx-react";
 import { runInAction } from "mobx";
 import { Vector2 } from "three";
 import {
-  flushStateUpdates, getInitInteractiveMessage, inIframe, setAiContextHandler, setGuidanceTargets, setInteractiveState,
-  setSupportedFeatures, unlockQuestions
+  flushStateUpdates, getInitInteractiveMessage, inIframe, setAiActionHandler, setAiActions, setAiContextHandler,
+  setGuidanceTargets, setInteractiveState, setSupportedFeatures, unlockQuestions
 } from "@concord-consortium/lara-interactive-api";
 import { initInteractiveState, logSimulationEnded, unlockQuestionsIfEarned } from "./interactive-state";
 import { SimulationModel } from "./models/simulation";
@@ -19,9 +19,10 @@ import { BottomBar } from "./components/bottom-bar";
 import { TopBar } from "./components/top-bar/top-bar";
 import { DroughtLevel, TerrainType, Vegetation } from "./types";
 import { getAnalysisEngine } from "./hazbot/wildfire";
-import { hazbotChatMode } from "./hazbot/wildfire/hazbot-mode";
 import { buildWildfireAiContext, pushWildfireAiContext } from "./ai-context";
 import { buildGuidanceTargets } from "./guidance/targets";
+import { SettingActions } from "./ai/actions/setting-actions";
+import { setSettingActions } from "./ai/actions/instance";
 
 jest.mock("@concord-consortium/lara-interactive-api", () => ({
   log: jest.fn(),
@@ -31,6 +32,9 @@ jest.mock("@concord-consortium/lara-interactive-api", () => ({
   flushStateUpdates: jest.fn(),
   setSupportedFeatures: jest.fn(),
   setAiContextHandler: jest.fn(),
+  setAiActions: jest.fn(),
+  setAiActionHandler: jest.fn(),
+  setAiContext: jest.fn(),
   unlockQuestions: jest.fn(),
   setGuidanceTargets: jest.fn(),
   addGuidanceStepListener: jest.fn(),
@@ -39,7 +43,6 @@ jest.mock("@concord-consortium/lara-interactive-api", () => ({
   removeEndGuidanceStepListener: jest.fn(),
   reportGuidanceStepStatus: jest.fn(),
 }));
-jest.mock("./hazbot/wildfire/hazbot-mode", () => ({ hazbotChatMode: jest.fn(() => false) }));
 jest.mock("./ai-context", () => ({
   buildWildfireAiContext: jest.fn(() => ({ context: { hazbot: "context" }, run: { state: "idle" } })),
   pushWildfireAiContext: jest.fn(),
@@ -521,58 +524,59 @@ describe("question gating", () => {
   });
 });
 
-describe("Hazbot chat mode's AI declaration", () => {
-  const run = async (chat: boolean, aiConversation: boolean, ruleSet = true) => {
-    jest.clearAllMocks();
-    (hazbotChatMode as jest.Mock).mockReturnValue(chat);
-    mockInIframe.mockReturnValue(true);
-    mockGetInit.mockResolvedValue({
-      mode: "runtime", hostFeatures: aiConversation ? { aiConversation: { version: "1.0.0" } } : {},
-    });
+describe("AI conversation declaration", () => {
+  const ai = { aiConversation: { version: "1.0.0" } };
+  const init = async (message: Record<string, unknown>, ruleSet = true) => {
+    mockGetInit.mockResolvedValue(message);
     if (ruleSet) withRuleSetOnce();
     const stores = await createTestStores();
+    const actions = new SettingActions(stores);
+    setSettingActions(actions);
     await initInteractiveState(stores);
-    return stores;
+    return { stores, actions };
   };
 
-  it("sends one message with questionGating and aiConversation, and answers context requests, in chat mode on a host that offers it", async () => {
-    const stores = await run(true, true);
+  afterEach(() => setSettingActions(undefined));
+
+  it("declares aiConversation beside questionGating, offers the actions and answers context requests", async () => {
+    const { stores, actions } = await init({ mode: "runtime", hostFeatures: ai });
     expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true, aiConversation: true }]]);
+    expect((setAiActions as jest.Mock).mock.calls).toEqual([[actions.declarations()]]);
+    expect(setAiActionHandler as jest.Mock).toHaveBeenCalledTimes(1);
     expect(setAiContextHandler as jest.Mock).toHaveBeenCalledTimes(1);
     expect(buildWildfireAiContext).not.toHaveBeenCalled();
     expect((setAiContextHandler as jest.Mock).mock.calls[0][0]()).toEqual({ hazbot: "context" });
     expect(buildWildfireAiContext).toHaveBeenCalledWith(stores);
   });
 
-  it.each([[true, false], [false, true]])(
-    "declares only questionGating when chat mode is %s and the host offers AI is %s", async (chat, ai) => {
-      await run(chat, ai);
+  it("declares aiConversation without the Hazbot button", async () => {
+    await init({ mode: "runtime", hostFeatures: ai }, false);
+    expect(mockSetFeatures.mock.calls).toEqual([[{ aiConversation: true }]]);
+    expect(setAiActions as jest.Mock).toHaveBeenCalledTimes(1);
+    expect(setAiActionHandler as jest.Mock).toHaveBeenCalledTimes(1);
+    expect(setAiContextHandler as jest.Mock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[{}], [undefined]])("declares no aiConversation and offers no actions to a host without it (%p)",
+    async (hostFeatures) => {
+      await init({ mode: "runtime", hostFeatures });
       expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true }]]);
+      expect(setAiActions as jest.Mock).not.toHaveBeenCalled();
+      expect(setAiActionHandler as jest.Mock).not.toHaveBeenCalled();
       expect(setAiContextHandler as jest.Mock).not.toHaveBeenCalled();
     });
 
-  it("declares only questionGating in chat mode on a host that sends no hostFeatures", async () => {
-    jest.clearAllMocks();
-    (hazbotChatMode as jest.Mock).mockReturnValue(true);
-    mockInIframe.mockReturnValue(true);
-    mockGetInit.mockResolvedValue({ mode: "runtime" });
-    withRuleSetOnce();
-    await initInteractiveState(await createTestStores());
-    expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true }]]);
-    expect(setAiContextHandler as jest.Mock).not.toHaveBeenCalled();
-  });
-
-  it("declares nothing without the Hazbot button, even in chat mode on a host that offers AI", async () => {
-    await run(true, true, false);
+  it("declares no aiConversation in a report, even on a host that offers it", async () => {
+    await init({ mode: "report", hostFeatures: ai });
     expect(mockSetFeatures).not.toHaveBeenCalled();
-    expect(setAiContextHandler as jest.Mock).not.toHaveBeenCalled();
+    expect(setAiActions as jest.Mock).not.toHaveBeenCalled();
+    expect(setAiActionHandler as jest.Mock).not.toHaveBeenCalled();
   });
 });
 
 describe("run state", () => {
-  const init = async (mode: "runtime" | "report", chat: boolean) => {
+  const init = async (mode: "runtime" | "report") => {
     jest.clearAllMocks();
-    (hazbotChatMode as jest.Mock).mockReturnValue(chat);
     mockInIframe.mockReturnValue(true);
     mockGetInit.mockResolvedValue({ mode });
     const stores = await createTestStores();
@@ -584,8 +588,8 @@ describe("run state", () => {
     stores.simulation.simulationRunning = true;
   });
 
-  it.each([true, false])("pushes idle at init and each run change at runtime, in chat mode %s", async (chat) => {
-    const stores = await init("runtime", chat);
+  it("pushes idle at init and each run change at runtime", async () => {
+    const stores = await init("runtime");
     await Promise.resolve();
     expect((pushWildfireAiContext as jest.Mock).mock.calls).toEqual([[stores, { state: "idle" }]]);
     startRun(stores);
@@ -596,7 +600,7 @@ describe("run state", () => {
   });
 
   it("pushes nothing in report mode", async () => {
-    startRun(await init("report", false));
+    startRun(await init("report"));
     await Promise.resolve();
     expect(pushWildfireAiContext).not.toHaveBeenCalled();
   });
@@ -606,8 +610,7 @@ describe("guidance declaration", () => {
   const guidance = { guidance: { version: "1.0.0" } };
   const mockSetTargets = setGuidanceTargets as jest.Mock;
 
-  const init = async (message: Record<string, unknown>, { ruleSet = true, chat = false } = {}) => {
-    (hazbotChatMode as jest.Mock).mockReturnValue(chat);
+  const init = async (message: Record<string, unknown>, { ruleSet = true } = {}) => {
     mockGetInit.mockResolvedValue(message);
     if (ruleSet) withRuleSetOnce();
     const stores = await createTestStores();
@@ -615,16 +618,14 @@ describe("guidance declaration", () => {
     return stores;
   };
 
-  afterEach(() => (hazbotChatMode as jest.Mock).mockReturnValue(false));
-
   it("sends one message with questionGating and guidance at runtime, and declares the targets", async () => {
     const stores = await init({ mode: "runtime", hostFeatures: guidance });
     expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true, guidance: true }]]);
     expect(mockSetTargets.mock.calls).toEqual([[buildGuidanceTargets(stores)]]);
   });
 
-  it("keeps chat mode's flag and context handler beside guidance", async () => {
-    await init({ mode: "runtime", hostFeatures: { ...guidance, aiConversation: { version: "1.0.0" } } }, { chat: true });
+  it("keeps the aiConversation flag and context handler beside guidance", async () => {
+    await init({ mode: "runtime", hostFeatures: { ...guidance, aiConversation: { version: "1.0.0" } } });
     expect(mockSetFeatures.mock.calls).toEqual([[{ questionGating: true, aiConversation: true, guidance: true }]]);
     expect(setAiContextHandler as jest.Mock).toHaveBeenCalledTimes(1);
   });

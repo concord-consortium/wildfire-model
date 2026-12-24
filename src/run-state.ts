@@ -4,7 +4,7 @@ import type { SimulationModel } from "./models/simulation";
 
 type RunPhase = IAiRunState["state"];
 
-const runPhase = (simulation: SimulationModel): RunPhase =>
+export const runPhase = (simulation: SimulationModel): RunPhase =>
   !simulation.simulationStarted ? "idle"
     : simulation.simulationRunning ? "running"
     : simulation.simulationEnded ? "ended"
